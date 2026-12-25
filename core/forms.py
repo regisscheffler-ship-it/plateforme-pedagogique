@@ -57,16 +57,27 @@ class LienArchiveNuageForm(forms.ModelForm):
 
     class Meta:
         model = LienArchiveNuage
-        fields = ['titre', 'categorie', 'url', 'annee_promotion']
+        fields = ['titre', 'categorie', 'url', 'date_creation_lien', 'annee_promotion']
         widgets = {
             'titre': forms.TextInput(attrs={'class': 'form-control'}),
             'categorie': forms.Select(attrs={'class': 'form-control'}),
+            'date_creation_lien': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date', 'class': 'form-control'}),
             'annee_promotion': forms.NumberInput(attrs={'class': 'form-control', 'placeholder': '2026'}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['annee_promotion'].required = True
+
+    def clean_date_creation_lien(self):
+        date_creation = self.cleaned_data.get('date_creation_lien')
+        if date_creation and date_creation > timezone.localdate():
+            raise forms.ValidationError("La date de création ne peut pas être dans le futur.")
+        if date_creation:
+            return date_creation
+        if self.instance.pk:
+            return self.instance.date_creation_lien
+        return timezone.localdate()
 
 
 class DossierLISACForm(forms.ModelForm):

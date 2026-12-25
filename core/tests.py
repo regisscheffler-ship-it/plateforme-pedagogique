@@ -112,6 +112,62 @@ class TestArchivesNuage(TestCase):
         self.assertTrue(LienArchiveNuage.objects.filter(pk=lien.pk).exists())
         self.assertTrue(LienArchiveNuage.objects.filter(pk=ancien.pk).exists())
 
+    def test_alertes_du_lien_tous_les_365_jours_sans_limite(self):
+        debut = date(2020, 1, 1)
+        lien = LienArchiveNuage(date_creation_lien=debut)
+        cas = (
+            (334, None), (335, (365, 30)), (365, (365, 0)),
+            (699, (365, -334)), (700, (730, 30)), (730, (730, 0)),
+            (1065, (1095, 30)), (1095, (1095, 0)),
+            (1429, (1095, -334)), (1430, (1460, 30)), (1460, (1460, 0)),
+            (1795, (1825, 30)), (1825, (1825, 0)), (1826, (1825, -1)),
+        )
+        for age, attendu in cas:
+            with self.subTest(age=age), patch('core.models.timezone.localdate', return_value=debut + timedelta(days=age)):
+                alerte = lien.alerte_lien
+                self.assertEqual((alerte['seuil'], alerte['jours_restants']) if alerte else None, attendu)
+
+    def test_date_du_lien_creation_modification_et_date_inconnue(self):
+        self.client.force_login(self.prof)
+        url = reverse('core:archives')
+        donnees = {
+            'titre': 'Dossier', 'categorie': 'ccf', 'url': 'https://example.com',
+            'annee_promotion': '2026',
+        }
+        self.assertRedirects(self.client.post(url, donnees), url)
+        lien = LienArchiveNuage.objects.get(titre='Dossier')
+        self.assertEqual(lien.date_creation_lien, timezone.localdate())
+        modifier = reverse('core:archive_nuage_modifier', args=[lien.pk])
+        self.client.post(modifier, {**donnees, 'date_creation_lien': '2024-01-15'})
+        lien.refresh_from_db()
+        self.assertEqual(lien.date_creation_lien, date(2024, 1, 15))
+        self.client.post(modifier, {**donnees, 'titre': 'Modifié', 'date_creation_lien': ''})
+        lien.refresh_from_db()
+        self.assertEqual(lien.date_creation_lien, date(2024, 1, 15))
+        futur = (timezone.localdate() + timedelta(days=1)).isoformat()
+        response = self.client.post(modifier, {**donnees, 'date_creation_lien': futur})
+        self.assertContains(response, 'ne peut pas être dans le futur')
+        lien.refresh_from_db()
+        self.assertEqual(lien.date_creation_lien, date(2024, 1, 15))
+
+        ancien = LienArchiveNuage.objects.create(**donnees)
+        self.assertContains(self.client.get(url), 'Date de création du lien à renseigner')
+        self.client.post(reverse('core:archive_nuage_modifier', args=[ancien.pk]), donnees)
+        ancien.refresh_from_db()
+        self.assertIsNone(ancien.date_creation_lien)
+
+    def test_alerte_du_lien_et_alerte_de_conservation_independantes(self):
+        aujourd_hui = date(2027, 7, 13)
+        LienArchiveNuage.objects.create(
+            titre='Double alerte', categorie='ccf', url='https://example.com',
+            annee_promotion=2026, date_creation_lien=aujourd_hui - timedelta(days=335),
+        )
+        self.client.force_login(self.prof)
+        with patch('core.models.timezone.localdate', return_value=aujourd_hui):
+            page = self.client.get(reverse('core:archives'))
+        self.assertContains(page, 'Échéance du lien : 365 jours dans 30 jours.')
+        self.assertContains(page, "Échéance de conservation aujourd'hui.")
+
     def test_archives_internes_reste_accessibles_et_separees(self):
         archive = Archive.objects.create(
             titre='QCM archivé', categorie='evaluations', annee_scolaire='2025-2026', createur=self.prof,
@@ -259,7 +315,7 @@ class TestLISAC(TestCase):
             (334, None), (335, (365, 30)), (365, (365, 0)),
             (699, (365, -334)), (700, (730, 30)), (730, (730, 0)),
             (1064, (730, -334)), (1065, (1095, 30)), (1095, (1095, 0)),
-            (1096, (1095, -1)),
+            (1096, (1095, -1)), (1460, (1095, -365)), (1825, (1095, -730)),
         )
         for age, attendu in cas:
             with self.subTest(age=age), patch('core.models.timezone.localdate', return_value=aujourd_hui + timedelta(days=age)):

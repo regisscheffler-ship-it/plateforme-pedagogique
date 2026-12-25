@@ -4,6 +4,7 @@
 <section class="nuage-panel">
     <h1>Archives Nuage</h1>
     <p>Les liens sont partagés entre les professeurs et les administrateurs. Les documents restent dans Nuage : vérifiez leurs droits de partage sur ce service.</p>
+    <p>Une alerte apparaît 30 jours avant chaque échéance de 365 jours après la création du lien. Si la date n'est pas renseignée à l'ajout, la date du jour est utilisée.</p>
     <p>Conservation à partir du 13 juillet de l'année de promotion : 5 ans pour Sécurité, 1 an pour les autres catégories. Une alerte apparaît 30 jours avant l'échéance, sans suppression automatique.</p>
     <form method="post" class="nuage-form">
         {% csrf_token %}
@@ -20,6 +21,24 @@
             {% for lien in categorie.liens %}
             <div class="nuage-item">
                 <strong>{{ lien.titre }}</strong>
+                {% if lien.date_creation_lien %}
+                <p>Lien créé le {{ lien.date_creation_lien|date:"d/m/Y" }}</p>
+                {% with alerte=lien.alerte_lien %}
+                {% if alerte %}
+                <div class="nuage-alert" role="status">
+                    {% if alerte.jours_restants > 0 %}
+                    Échéance du lien : {{ alerte.seuil }} jours dans {{ alerte.jours_restants }} jour{{ alerte.jours_restants|pluralize }}.
+                    {% elif alerte.jours_restants == 0 %}
+                    Échéance du lien : {{ alerte.seuil }} jours aujourd'hui.
+                    {% else %}
+                    Échéance du lien : {{ alerte.seuil }} jours dépassée.
+                    {% endif %}
+                </div>
+                {% endif %}
+                {% endwith %}
+                {% else %}
+                <div class="nuage-alert" role="status">Date de création du lien à renseigner pour calculer son échéance.</div>
+                {% endif %}
                 {% if lien.annee_promotion %}
                 <p>Promotion {{ lien.annee_promotion }} · Échéance : {{ lien.echeance_conservation|date:"d/m/Y" }}</p>
                 {% with jours=lien.alerte_conservation %}

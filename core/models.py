@@ -512,6 +512,7 @@ class LienArchiveNuage(models.Model):
     titre = models.CharField(max_length=200)
     url = models.URLField(max_length=2048, verbose_name='Lien Nuage')
     categorie = models.CharField(max_length=20, choices=CATEGORIES, verbose_name='Catégorie')
+    date_creation_lien = models.DateField(null=True, blank=True, verbose_name='Date de création du lien')
     annee_promotion = models.PositiveSmallIntegerField(
         'Année de promotion', null=True, blank=True,
         validators=[MinValueValidator(1900), MaxValueValidator(9994)],
@@ -525,6 +526,10 @@ class LienArchiveNuage(models.Model):
 
     def __str__(self):
         return self.titre
+
+    @property
+    def alerte_lien(self):
+        return alerte_echeance_lien(self.date_creation_lien, repetitions_illimitees=True)
 
     @property
     def echeance_conservation(self):
@@ -1715,14 +1720,16 @@ class LigneModeOperatoire(models.Model):
 # PORTFOLIO BAC PRO
 # =====================================================
 
-def alerte_echeance_lien(date_creation):
+def alerte_echeance_lien(date_creation, repetitions_illimitees=False):
     if not date_creation:
         return None
     age = (timezone.localdate() - date_creation).days
-    for seuil in (1095, 730, 365):
-        if age >= seuil - 30:
-            return {'seuil': seuil, 'jours_restants': seuil - age}
-    return None
+    seuil = ((age + 30) // 365) * 365
+    if not repetitions_illimitees:
+        seuil = min(seuil, 1095)
+    if seuil < 365:
+        return None
+    return {'seuil': seuil, 'jours_restants': seuil - age}
 
 
 class Portfolio(models.Model):
