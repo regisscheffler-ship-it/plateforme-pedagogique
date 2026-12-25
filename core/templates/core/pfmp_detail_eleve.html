@@ -292,6 +292,11 @@
         {% endif %}
     </div>
 
+    {% if request.user.profil.classe.niveau.nom == 'BAC_PRO' %}
+    {% url 'core:mon_portfolio' as lien_portfolio %}
+    {% include 'core/_bouton_portfolio_pfmp.html' with lien_portfolio=lien_portfolio %}
+    {% endif %}
+
     <!-- FICHIER PRINCIPAL -->
     {% if pfmp.type_contenu == 'fichier' and pfmp.fichier %}
     <div class="fichier-principal">

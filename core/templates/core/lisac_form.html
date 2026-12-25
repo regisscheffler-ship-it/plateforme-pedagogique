@@ -1,0 +1,12 @@
+{% extends 'core/lisac_base.html' %}
+{% block lisac_content %}
+<a href="{{ retour }}" class="lisac-back">← Retour</a>
+<section class="lisac-panel">
+    <h1>{{ titre }}</h1>
+    <form method="post" class="lisac-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="lisac-button">Enregistrer</button>
+    </form>
+</section>
+{% endblock %}

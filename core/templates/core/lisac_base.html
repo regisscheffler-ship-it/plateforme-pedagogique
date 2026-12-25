@@ -1,0 +1,30 @@
+{% extends 'core/base.html' %}
+{% block title %}LISAC{% endblock %}
+{% block content %}
+<style>
+    .lisac-page { max-width: 1400px; margin: 0 auto; padding: 2rem; }
+    .lisac-back { color: #a8553d; font-weight: 600; text-decoration: none; }
+    .lisac-panel { background: white; border-radius: 14px; border-left: 5px solid #a8553d; padding: 1.5rem 2rem; margin-top: 1.5rem; box-shadow: 0 4px 16px rgba(0,0,0,.06); }
+    .lisac-panel h1, .lisac-panel h2 { color: #2c3e50; margin: 0 0 0.8rem; }
+    .lisac-panel p { margin: 0.6rem 0; color: #64748b; }
+    .lisac-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+    .lisac-item { background: #fffaf7; border: 1px solid #f1ddd4; border-radius: 10px; padding: 1.2rem; overflow-wrap: anywhere; }
+    .lisac-item h3 { margin: 0 0 0.5rem; color: #2c3e50; }
+    .lisac-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 1rem; }
+    .lisac-actions form { margin: 0; }
+    .lisac-button { display: inline-flex; align-items: center; justify-content: center; padding: 0.65rem 1rem; border: 2px solid #a8553d; border-radius: 8px; background: #a8553d; color: white; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+    .lisac-button:hover { background: #873e2b; color: white; }
+    .lisac-button.secondary { background: white; color: #a8553d; }
+    .lisac-button.danger { background: white; border-color: #b91c1c; color: #b91c1c; }
+    .lisac-button:focus-visible { outline: 3px solid #78350f; outline-offset: 3px; }
+    .lisac-form p { margin: 1rem 0; }
+    .lisac-form label { display: block; color: #2c3e50; font-weight: 600; margin-bottom: 0.35rem; }
+    .lisac-form input { width: 100%; max-width: 700px; padding: 0.7rem; border: 1.5px solid #cbd5e1; border-radius: 8px; font: inherit; }
+    .lisac-form .errorlist { color: #b91c1c; padding-left: 1.2rem; }
+    .lisac-alert { color: #92400e; background: #fef3c7; border-radius: 8px; padding: 0.7rem; margin-top: 0.75rem; }
+    @media (max-width: 600px) { .lisac-page { padding: 1rem; } .lisac-panel { padding: 1.2rem; } }
+</style>
+<div class="lisac-page">
+    {% block lisac_content %}{% endblock %}
+</div>
+{% endblock %}

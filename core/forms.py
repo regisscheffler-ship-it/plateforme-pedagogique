@@ -1,7 +1,7 @@
 from django import forms
 from django.core.validators import URLValidator
 from django.utils import timezone
-from .models import ProfilUtilisateur, Theme, PFMP, Portfolio  # <-- J'ai ajouté PFMP ici
+from .models import ProfilUtilisateur, Theme, PFMP, Portfolio, DossierLISAC, LienLISAC  # <-- J'ai ajouté PFMP ici
 
 
 class PortfolioLienForm(forms.ModelForm):
@@ -45,6 +45,41 @@ class PortfolioLienForm(forms.ModelForm):
         elif not date_creation and not self.initial.get('lien_externe'):
             cleaned_data['date_creation_lien'] = timezone.localdate()
         return cleaned_data
+
+
+class DossierLISACForm(forms.ModelForm):
+    class Meta:
+        model = DossierLISAC
+        fields = ['nom']
+        widgets = {
+            'nom': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nom du dossier'}),
+        }
+
+
+class LienLISACForm(forms.ModelForm):
+    url = forms.URLField(
+        label='Adresse du lien',
+        max_length=2048,
+        validators=[URLValidator(schemes=['http', 'https'])],
+        widget=forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://...'}),
+    )
+    date_creation_lien = forms.DateField(
+        label='Date de création du lien',
+        required=False,
+        widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date', 'class': 'form-control'}),
+    )
+
+    class Meta:
+        model = LienLISAC
+        fields = ['nom', 'url', 'date_creation_lien']
+        widgets = {'nom': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nom du lien'})}
+
+    def clean_date_creation_lien(self):
+        date_creation = self.cleaned_data.get('date_creation_lien')
+        if date_creation and date_creation > timezone.localdate():
+            raise forms.ValidationError("La date de création ne peut pas être dans le futur.")
+        return date_creation or self.instance.date_creation_lien or timezone.localdate()
+
 
 class FormulaireSortie(forms.ModelForm):
     """

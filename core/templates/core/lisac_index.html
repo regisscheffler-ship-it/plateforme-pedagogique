@@ -1,0 +1,48 @@
+{% extends 'core/lisac_base.html' %}
+{% block lisac_content %}
+<a href="{% url 'core:dashboard_professeur' %}" class="lisac-back">← Retour au tableau de bord</a>
+<section class="lisac-panel">
+    <h1>LISAC</h1>
+    <p>Livret individuel de suivi des compétences : un outil de suivi des acquis des élèves, utilisé lors de la commission finale.</p>
+    <p>Les dossiers et les liens sont partagés entre les professeurs.</p>
+    <form method="post" class="lisac-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="lisac-button">Créer un dossier</button>
+    </form>
+</section>
+<section class="lisac-panel">
+    <h2>Dossiers LISAC</h2>
+    {% if dossiers %}
+    <div class="lisac-grid">
+        {% for dossier in dossiers %}
+        <div class="lisac-item">
+            <h3>{{ dossier.nom }}</h3>
+            <p>{{ dossier.nb_liens }} lien{{ dossier.nb_liens|pluralize }}</p>
+            {% for lien in dossier.liens.all %}
+                {% with alerte=lien.alerte_lien %}
+                {% if alerte %}
+                <div class="lisac-alert" role="status">
+                    {{ lien.nom }} :
+                    {% if alerte.jours_restants > 0 %}
+                    échéance des {{ alerte.seuil }} jours dans {{ alerte.jours_restants }} jour{{ alerte.jours_restants|pluralize }}.
+                    {% elif alerte.jours_restants == 0 %}
+                    échéance des {{ alerte.seuil }} jours aujourd'hui.
+                    {% else %}
+                    échéance des {{ alerte.seuil }} jours dépassée.
+                    {% endif %}
+                </div>
+                {% endif %}
+                {% endwith %}
+            {% endfor %}
+            <div class="lisac-actions">
+                <a class="lisac-button" href="{% url 'core:lisac_dossier' dossier.pk %}">Ouvrir le dossier</a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p>Aucun dossier pour le moment.</p>
+    {% endif %}
+</section>
+{% endblock %}

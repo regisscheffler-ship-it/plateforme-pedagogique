@@ -1,0 +1,59 @@
+{% extends 'core/lisac_base.html' %}
+{% block lisac_content %}
+<a href="{% url 'core:lisac_index' %}" class="lisac-back">← Retour aux dossiers LISAC</a>
+<section class="lisac-panel">
+    <h1>{{ dossier.nom }}</h1>
+    <div class="lisac-actions">
+        <a class="lisac-button secondary" href="{% url 'core:lisac_dossier_modifier' dossier.pk %}">Modifier le dossier</a>
+        <form method="post" action="{% url 'core:lisac_dossier_supprimer' dossier.pk %}" onsubmit="return confirm('Supprimer ce dossier et tous ses liens ?');">
+            {% csrf_token %}
+            <button type="submit" class="lisac-button danger">Supprimer le dossier</button>
+        </form>
+    </div>
+</section>
+<section class="lisac-panel">
+    <h2>Ajouter un lien</h2>
+    <p>La date du jour est utilisée si aucune date n'est indiquée. Une alerte apparaît 30 jours avant les seuils de 365, 730 et 1 095 jours.</p>
+    <form method="post" class="lisac-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="lisac-button">Ajouter le lien</button>
+    </form>
+</section>
+<section class="lisac-panel">
+    <h2>Liens du dossier</h2>
+    {% if liens %}
+    <div class="lisac-grid">
+        {% for lien in liens %}
+        <div class="lisac-item">
+            <h3>{{ lien.nom }}</h3>
+            <p>Créé le {{ lien.date_creation_lien|date:"d/m/Y" }}</p>
+            {% with alerte=lien.alerte_lien %}
+            {% if alerte %}
+            <div class="lisac-alert" role="status">
+                {% if alerte.jours_restants > 0 %}
+                Échéance des {{ alerte.seuil }} jours dans {{ alerte.jours_restants }} jour{{ alerte.jours_restants|pluralize }}.
+                {% elif alerte.jours_restants == 0 %}
+                Échéance des {{ alerte.seuil }} jours aujourd'hui.
+                {% else %}
+                Échéance des {{ alerte.seuil }} jours dépassée.
+                {% endif %}
+            </div>
+            {% endif %}
+            {% endwith %}
+            <div class="lisac-actions">
+                <a class="lisac-button" href="{{ lien.url }}" target="_blank" rel="noopener noreferrer">Ouvrir le lien</a>
+                <a class="lisac-button secondary" href="{% url 'core:lisac_lien_modifier' lien.pk %}">Modifier</a>
+                <form method="post" action="{% url 'core:lisac_lien_supprimer' lien.pk %}" onsubmit="return confirm('Supprimer ce lien ?');">
+                    {% csrf_token %}
+                    <button type="submit" class="lisac-button danger">Supprimer</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p>Aucun lien dans ce dossier.</p>
+    {% endif %}
+</section>
+{% endblock %}

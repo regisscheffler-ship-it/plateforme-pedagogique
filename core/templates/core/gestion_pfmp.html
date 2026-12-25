@@ -339,6 +339,9 @@
         </a>
     </div>
 
+    {% url 'core:gestion_portfolio' as lien_portfolio %}
+    {% include 'core/_bouton_portfolio_pfmp.html' with lien_portfolio=lien_portfolio %}
+
     <div class="actions-bar">
         <div class="filter-group">
             <label>Classe :</label>
@@ -351,7 +354,6 @@
                 {% endfor %}
             </select>
         </div>
-        <a href="{% url 'core:gestion_portfolio' %}" class="btn-nouveau">Portfolio BAC Pro</a>
         <a href="{% url 'core:pfmp_create' %}" class="btn-nouveau">＋ Nouvelle PFMP</a>
     </div>
 

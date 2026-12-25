@@ -80,7 +80,7 @@ from django.db.models.functions import ExtractYear, TruncDate
 from operator import attrgetter
 
 
-from .forms import PFMPForm, PortfolioLienForm
+from .forms import PFMPForm, PortfolioLienForm, DossierLISACForm, LienLISACForm
 
 
 import json
@@ -111,7 +111,7 @@ from .models import (
     QCM, QuestionQCM, SessionQCM,
     ModeOperatoire, LigneModeOperatoire,
     MessageEleve, ReponseProf,
-    Portfolio, FichePortfolio, PhotoPortfolio,
+    Portfolio, FichePortfolio, PhotoPortfolio, DossierLISAC, LienLISAC,
 )
 
 
@@ -3249,6 +3249,79 @@ def atelier_fichier_delete(request, pk):
 # ═══════════════════════════════════════════════════
 # PORTFOLIO BAC PRO
 # ═══════════════════════════════════════════════════
+
+@user_passes_test(est_professeur)
+def lisac_index(request):
+    form = DossierLISACForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and form.is_valid():
+        dossier = form.save()
+        messages.success(request, 'Dossier LISAC créé.')
+        return redirect('core:lisac_dossier', pk=dossier.pk)
+    return render(request, 'core/lisac_index.html', {
+        'form': form,
+        'dossiers': DossierLISAC.objects.annotate(nb_liens=Count('liens')).prefetch_related('liens'),
+    })
+
+
+@user_passes_test(est_professeur)
+def lisac_dossier(request, pk):
+    dossier = get_object_or_404(DossierLISAC, pk=pk)
+    form = LienLISACForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and form.is_valid():
+        lien = form.save(commit=False)
+        lien.dossier = dossier
+        lien.save()
+        messages.success(request, 'Lien LISAC ajouté.')
+        return redirect('core:lisac_dossier', pk=dossier.pk)
+    return render(request, 'core/lisac_dossier.html', {
+        'dossier': dossier, 'liens': dossier.liens.all(), 'form': form,
+    })
+
+
+@user_passes_test(est_professeur)
+def lisac_dossier_modifier(request, pk):
+    dossier = get_object_or_404(DossierLISAC, pk=pk)
+    form = DossierLISACForm(request.POST if request.method == 'POST' else None, instance=dossier)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Dossier LISAC modifié.')
+        return redirect('core:lisac_dossier', pk=dossier.pk)
+    return render(request, 'core/lisac_form.html', {
+        'form': form, 'titre': 'Modifier le dossier', 'retour': reverse('core:lisac_dossier', args=[dossier.pk]),
+    })
+
+
+@user_passes_test(est_professeur)
+@require_POST
+def lisac_dossier_supprimer(request, pk):
+    dossier = get_object_or_404(DossierLISAC, pk=pk)
+    dossier.delete()
+    messages.success(request, 'Dossier LISAC et ses liens supprimés.')
+    return redirect('core:lisac_index')
+
+
+@user_passes_test(est_professeur)
+def lisac_lien_modifier(request, pk):
+    lien = get_object_or_404(LienLISAC.objects.select_related('dossier'), pk=pk)
+    form = LienLISACForm(request.POST if request.method == 'POST' else None, instance=lien)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Lien LISAC modifié.')
+        return redirect('core:lisac_dossier', pk=lien.dossier_id)
+    return render(request, 'core/lisac_form.html', {
+        'form': form, 'titre': 'Modifier le lien', 'retour': reverse('core:lisac_dossier', args=[lien.dossier_id]),
+    })
+
+
+@user_passes_test(est_professeur)
+@require_POST
+def lisac_lien_supprimer(request, pk):
+    lien = get_object_or_404(LienLISAC, pk=pk)
+    dossier_id = lien.dossier_id
+    lien.delete()
+    messages.success(request, 'Lien LISAC supprimé.')
+    return redirect('core:lisac_dossier', pk=dossier_id)
+
 
 @user_passes_test(est_professeur)
 def gestion_portfolio(request):

@@ -33,6 +33,14 @@ urlpatterns = [
     path('dashboard/professeur/', views.dashboard_professeur, name='dashboard_professeur'),
     path('dashboard/eleve/',      views.dashboard_eleve,      name='dashboard_eleve'),
 
+    # LISAC
+    path('lisac/', views.lisac_index, name='lisac_index'),
+    path('lisac/dossier/<int:pk>/', views.lisac_dossier, name='lisac_dossier'),
+    path('lisac/dossier/<int:pk>/modifier/', views.lisac_dossier_modifier, name='lisac_dossier_modifier'),
+    path('lisac/dossier/<int:pk>/supprimer/', views.lisac_dossier_supprimer, name='lisac_dossier_supprimer'),
+    path('lisac/lien/<int:pk>/modifier/', views.lisac_lien_modifier, name='lisac_lien_modifier'),
+    path('lisac/lien/<int:pk>/supprimer/', views.lisac_lien_supprimer, name='lisac_lien_supprimer'),
+
     # ═══════════════════════════════════════
     # GESTION CLASSES
     # ═══════════════════════════════════════

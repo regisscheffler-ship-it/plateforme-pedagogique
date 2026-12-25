@@ -7,12 +7,125 @@ from django.urls import reverse
 from django.contrib.auth.models import User
 from datetime import date, datetime, timedelta
 from django.utils import timezone
-from core.models import ProfilUtilisateur, Classe, Niveau, Referentiel, FicheContrat, FicheEvaluation, Archive, MessageEleve, DiplomeEleve, PFMP, SuiviPFMP, ConnexionEleve, QCM, QuestionQCM, SessionQCM, Theme, Dossier, Fichier, FicheRevision, Portfolio, FichePortfolio
+from core.models import ProfilUtilisateur, Classe, Niveau, Referentiel, FicheContrat, FicheEvaluation, Archive, MessageEleve, DiplomeEleve, PFMP, SuiviPFMP, ConnexionEleve, QCM, QuestionQCM, SessionQCM, Theme, Dossier, Fichier, FicheRevision, Portfolio, FichePortfolio, DossierLISAC, LienLISAC
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from core.storage import AutoMediaCloudinaryStorage, RESOURCE_TYPES
+
+
+class TestLISAC(TestCase):
+    def setUp(self):
+        self.prof = User.objects.create_user(username='prof_lisac')
+        ProfilUtilisateur.objects.create(user=self.prof, type_utilisateur='professeur', compte_approuve=True)
+        self.collegue = User.objects.create_user(username='collegue_lisac')
+        ProfilUtilisateur.objects.create(user=self.collegue, type_utilisateur='professeur', compte_approuve=True)
+        self.eleve = User.objects.create_user(username='eleve_lisac')
+        ProfilUtilisateur.objects.create(user=self.eleve, type_utilisateur='eleve', compte_approuve=True)
+
+    def test_professeurs_creent_et_gerent_ensemble_dossiers_et_liens(self):
+        self.client.force_login(self.prof)
+        dashboard = self.client.get(reverse('core:dashboard_professeur'))
+        self.assertContains(dashboard, reverse('core:lisac_index'))
+        self.assertContains(dashboard, 'Livret individuel de suivi des compétences')
+        response = self.client.post(reverse('core:lisac_index'), {'nom': 'Classe 2B'})
+        dossier = DossierLISAC.objects.get(nom='Classe 2B')
+        self.assertRedirects(response, reverse('core:lisac_dossier', args=[dossier.pk]))
+        self.client.post(reverse('core:lisac_dossier', args=[dossier.pk]), {
+            'nom': 'Livret un', 'url': 'https://example.com/livret',
+            'date_creation_lien': '2024-01-15',
+        })
+        lien = dossier.liens.get()
+        self.assertEqual(lien.date_creation_lien, date(2024, 1, 15))
+
+        self.client.force_login(self.collegue)
+        index = self.client.get(reverse('core:lisac_index'))
+        self.assertContains(index, 'Classe 2B')
+        detail = self.client.get(reverse('core:lisac_dossier', args=[dossier.pk]))
+        self.assertContains(detail, 'https://example.com/livret')
+        self.assertContains(detail, 'Ouvrir le lien')
+        self.client.post(reverse('core:lisac_dossier_modifier', args=[dossier.pk]), {'nom': 'Classe modifiée'})
+        self.client.post(reverse('core:lisac_lien_modifier', args=[lien.pk]), {
+            'nom': 'Livret modifié', 'url': 'https://example.com/nouveau', 'date_creation_lien': '2024-01-15',
+        })
+        lien.refresh_from_db()
+        dossier.refresh_from_db()
+        self.assertEqual(dossier.nom, 'Classe modifiée')
+        self.assertEqual(lien.url, 'https://example.com/nouveau')
+        self.assertEqual(lien.date_creation_lien, date(2024, 1, 15))
+
+        self.assertEqual(self.client.get(reverse('core:lisac_lien_supprimer', args=[lien.pk])).status_code, 405)
+        self.client.post(reverse('core:lisac_lien_supprimer', args=[lien.pk]))
+        self.assertFalse(LienLISAC.objects.filter(pk=lien.pk).exists())
+        self.assertEqual(self.client.get(reverse('core:lisac_dossier_supprimer', args=[dossier.pk])).status_code, 405)
+        self.client.post(reverse('core:lisac_dossier_supprimer', args=[dossier.pk]))
+        self.assertFalse(DossierLISAC.objects.filter(pk=dossier.pk).exists())
+
+    def test_validation_liens_dates_et_alertes(self):
+        dossier = DossierLISAC.objects.create(nom='Dossier')
+        self.client.force_login(self.prof)
+        url = reverse('core:lisac_dossier', args=[dossier.pk])
+        for lien_invalide in ('javascript:alert(1)', 'ftp://example.com/livret'):
+            response = self.client.post(url, {'nom': 'Test', 'url': lien_invalide})
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.context['form'].errors)
+        futur = (timezone.localdate() + timedelta(days=1)).isoformat()
+        response = self.client.post(url, {'nom': 'Test', 'url': 'https://example.com', 'date_creation_lien': futur})
+        self.assertContains(response, 'ne peut pas être dans le futur')
+        self.assertFalse(dossier.liens.exists())
+
+        self.client.post(url, {'nom': 'Récent', 'url': 'https://example.com/recent', 'date_creation_lien': ''})
+        self.assertEqual(dossier.liens.get().date_creation_lien, timezone.localdate())
+        ancien = LienLISAC.objects.create(
+            dossier=dossier, nom='Ancien', url='https://example.com/ancien',
+            date_creation_lien=timezone.localdate() - timedelta(days=335),
+        )
+        self.assertContains(self.client.get(url), 'Échéance des 365 jours dans 30 jours.')
+        self.assertContains(self.client.get(reverse('core:lisac_index')), 'échéance des 365 jours dans 30 jours.')
+        self.client.post(reverse('core:lisac_lien_modifier', args=[ancien.pk]), {
+            'nom': ancien.nom, 'url': 'https://example.com/modifie', 'date_creation_lien': '',
+        })
+        ancien.refresh_from_db()
+        self.assertEqual(ancien.date_creation_lien, timezone.localdate() - timedelta(days=335))
+
+    def test_alertes_lisac_aux_limites_des_trois_echeances(self):
+        aujourd_hui = date(2026, 12, 25)
+        lien = LienLISAC(date_creation_lien=aujourd_hui)
+        cas = (
+            (334, None), (335, (365, 30)), (365, (365, 0)),
+            (699, (365, -334)), (700, (730, 30)), (730, (730, 0)),
+            (1064, (730, -334)), (1065, (1095, 30)), (1095, (1095, 0)),
+            (1096, (1095, -1)),
+        )
+        for age, attendu in cas:
+            with self.subTest(age=age), patch('core.models.timezone.localdate', return_value=aujourd_hui + timedelta(days=age)):
+                alerte = lien.alerte_lien
+                self.assertEqual(
+                    (alerte['seuil'], alerte['jours_restants']) if alerte else None,
+                    attendu,
+                )
+
+    def test_eleves_et_visiteurs_ne_peuvent_pas_acceder_aux_liens(self):
+        dossier = DossierLISAC.objects.create(nom='Réservé aux professeurs')
+        lien = LienLISAC.objects.create(dossier=dossier, nom='Confidentiel', url='https://example.com/prive')
+        urls = [
+            reverse('core:lisac_index'), reverse('core:lisac_dossier', args=[dossier.pk]),
+            reverse('core:lisac_dossier_modifier', args=[dossier.pk]),
+            reverse('core:lisac_dossier_supprimer', args=[dossier.pk]),
+            reverse('core:lisac_lien_modifier', args=[lien.pk]),
+            reverse('core:lisac_lien_supprimer', args=[lien.pk]),
+        ]
+        for user in (None, self.eleve):
+            if user:
+                self.client.force_login(user)
+            else:
+                self.client.logout()
+            for url in urls:
+                with self.subTest(user=user, url=url):
+                    self.assertNotEqual(self.client.get(url).status_code, 200)
+                    self.assertNotEqual(self.client.post(url, {}).status_code, 200)
+        self.assertTrue(LienLISAC.objects.filter(pk=lien.pk).exists())
 
 
 class TestLiensPortfolio(TestCase):
@@ -41,8 +154,42 @@ class TestLiensPortfolio(TestCase):
         url_pfmp = reverse('core:gestion_pfmp')
 
         self.assertNotContains(self.client.get(reverse('core:dashboard_professeur')), url_portfolio)
-        self.assertContains(self.client.get(url_pfmp), url_portfolio)
+        self.assertContains(
+            self.client.get(url_pfmp),
+            f'<a href="{url_portfolio}" class="pfmp-portfolio-button">',
+            html=False,
+        )
         self.assertContains(self.client.get(url_portfolio), f'href="{url_pfmp}"')
+
+    def test_bouton_portfolio_dans_pfmp_eleve_bac_pro(self):
+        pfmp = PFMP.objects.create(titre='Stage', createur=self.prof)
+        pfmp.classes.add(self.eleve_a.profil.classe)
+        self.client.force_login(self.eleve_a)
+        response = self.client.get(reverse('core:pfmp_detail', args=[pfmp.pk]))
+        self.assertContains(
+            response,
+            f'<a href="{reverse("core:mon_portfolio")}" class="pfmp-portfolio-button">',
+        )
+        self.assertNotContains(response, reverse('core:gestion_portfolio'))
+        self.assertNotContains(response, 'https://portfolio.example/b')
+
+        niveau_cap = Niveau.objects.create(nom='CAP')
+        classe_cap = Classe.objects.create(nom='CAP', niveau=niveau_cap)
+        pfmp.classes.add(classe_cap)
+        self.eleve_a.profil.classe = classe_cap
+        self.eleve_a.profil.save()
+        response = self.client.get(reverse('core:pfmp_detail', args=[pfmp.pk]))
+        self.assertNotContains(response, 'pfmp-portfolio-button')
+
+    def test_gestion_portfolio_affiche_un_bouton_par_eleve(self):
+        self.client.force_login(self.prof)
+        response = self.client.get(reverse('core:gestion_portfolio'))
+        self.assertContains(
+            response,
+            f'<a class="portfolio-manage" href="{reverse("core:portfolio_detail", args=[self.portfolio_a.pk])}"',
+        )
+        self.assertContains(response, '>Gérer le lien</a>', count=2)
+        self.assertContains(response, '<div class="portfolio-card">', count=2)
 
     def test_professeur_attribue_modifie_et_retire_le_lien(self):
         self.client.force_login(self.prof)

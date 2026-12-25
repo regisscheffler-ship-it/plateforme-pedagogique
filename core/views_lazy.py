@@ -10,6 +10,8 @@ VIEW_NAMES = [
     'home', 'login_prof_view', 'login_eleve_view', 'logout_view',
     'inscription_eleve', 'choix_eleve', 'completer_profil_eleve',
     'dashboard_professeur', 'dashboard_eleve',
+    'lisac_index', 'lisac_dossier', 'lisac_dossier_modifier', 'lisac_dossier_supprimer',
+    'lisac_lien_modifier', 'lisac_lien_supprimer',
     'gestion_classes', 'classe_list', 'classe_detail', 'classe_update', 'supprimer_classe',
     'gestion_eleves', 'modifier_eleve', 'supprimer_eleve', 'reactiver_eleve',
     'gestion_approbations', 'approuver_eleve', 'refuser_eleve', 'muter_eleve',

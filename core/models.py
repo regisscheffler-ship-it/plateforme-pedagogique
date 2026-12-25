@@ -1672,6 +1672,16 @@ class LigneModeOperatoire(models.Model):
 # PORTFOLIO BAC PRO
 # =====================================================
 
+def alerte_echeance_lien(date_creation):
+    if not date_creation:
+        return None
+    age = (timezone.localdate() - date_creation).days
+    for seuil in (1095, 730, 365):
+        if age >= seuil - 30:
+            return {'seuil': seuil, 'jours_restants': seuil - age}
+    return None
+
+
 class Portfolio(models.Model):
     """Portfolio global d'un élève BAC Pro — regroupe les fiches d'activité."""
     eleve = models.OneToOneField(
@@ -1694,13 +1704,7 @@ class Portfolio(models.Model):
 
     @property
     def alerte_lien(self):
-        if not self.lien_externe or not self.date_creation_lien:
-            return None
-        age = (timezone.localdate() - self.date_creation_lien).days
-        for seuil in (1095, 730, 365):
-            if age >= seuil - 30:
-                return {'seuil': seuil, 'jours_restants': seuil - age}
-        return None
+        return alerte_echeance_lien(self.date_creation_lien) if self.lien_externe else None
 
     @property
     def nb_fiches(self):
@@ -1728,6 +1732,38 @@ class Portfolio(models.Model):
             observation_environnement='',
             problematique=''
         ).count()
+
+
+class DossierLISAC(models.Model):
+    nom = models.CharField(max_length=200, verbose_name='Nom du dossier')
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Dossier LISAC'
+        verbose_name_plural = 'Dossiers LISAC'
+        ordering = ['nom', 'pk']
+
+    def __str__(self):
+        return self.nom
+
+
+class LienLISAC(models.Model):
+    dossier = models.ForeignKey(DossierLISAC, on_delete=models.CASCADE, related_name='liens')
+    nom = models.CharField(max_length=200, verbose_name='Nom du lien')
+    url = models.URLField(max_length=2048, verbose_name='Adresse du lien')
+    date_creation_lien = models.DateField(default=timezone.localdate, verbose_name='Date de création du lien')
+
+    class Meta:
+        verbose_name = 'Lien LISAC'
+        verbose_name_plural = 'Liens LISAC'
+        ordering = ['nom', 'pk']
+
+    def __str__(self):
+        return self.nom
+
+    @property
+    def alerte_lien(self):
+        return alerte_echeance_lien(self.date_creation_lien)
 
 
 class FichePortfolio(models.Model):
