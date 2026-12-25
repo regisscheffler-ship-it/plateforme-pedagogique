@@ -7,11 +7,13 @@ from django.urls import reverse
 from django.contrib.auth.models import User
 from datetime import date, datetime, timedelta
 from django.utils import timezone
+from django.db import DatabaseError
 from core.models import ProfilUtilisateur, Classe, Niveau, Referentiel, FicheContrat, FicheEvaluation, Archive, LienArchiveNuage, MessageEleve, DiplomeEleve, PFMP, SuiviPFMP, ConnexionEleve, QCM, QuestionQCM, SessionQCM, Theme, Dossier, Fichier, FicheRevision, Portfolio, FichePortfolio, DossierLISAC, LienLISAC
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from requests.exceptions import Timeout
 from core.storage import AutoMediaCloudinaryStorage, RESOURCE_TYPES
 from core.models import CasierNuage, TravailARendre, RenduEleve, Notification
 from core.forms import CasierNuageForm
@@ -34,7 +36,7 @@ class TestCasiersNuage(TestCase):
         ProfilUtilisateur.objects.create(
             user=self.autre_eleve, type_utilisateur='eleve', classe=self.autre_classe, compte_approuve=True,
         )
-        self.depot = 'https://nuage10.apps.education.fr/s/depot'
+        self.depot = 'https://nuage10.apps.education.fr/index.php/s/depot'
         self.dossier = 'https://nuage10.apps.education.fr/s/dossier-prive'
 
     def creer_casier(self):
@@ -54,7 +56,7 @@ class TestCasiersNuage(TestCase):
         self.client.force_login(self.prof)
         page = self.client.get(url)
         self.assertContains(page, 'Demande de fichier')
-        self.assertContains(page, 'La plateforme ne vérifie pas automatiquement')
+        self.assertContains(page, "L'élève sélectionne son fichier directement sur la plateforme")
         self.assertContains(page, 'les anciens travaux utilisant ce lien')
         for adresse in ('http://nuage10.apps.education.fr/s/a', 'https://example.com/s/a',
                         'https://nuage10.apps.education.fr.example.com/s/a',
@@ -96,42 +98,160 @@ class TestCasiersNuage(TestCase):
         self.client.post(url, {**donnees, 'titre': 'Ancien mode', 'mode_remise': 'plateforme'})
         self.assertFalse(TravailARendre.objects.get(titre='Ancien mode').depot_nuage)
 
-    def test_declaration_et_correction_sans_fichier_site(self):
+    def test_envoi_nuage_et_correction_sans_fichier_site(self):
         self.creer_casier()
         travail = self.creer_travail()
         url = reverse('core:rendre_travail', args=[travail.pk])
         self.client.force_login(self.eleve)
         page = self.client.get(url)
-        self.assertContains(page, self.depot)
+        self.assertNotContains(page, self.depot)
         self.assertNotContains(page, self.dossier)
-        self.assertContains(page, 'ne peut pas vérifier automatiquement')
-        for donnees in ({'nom_fichier_nuage': 'Alice_Exercice.pdf'}, {'confirme_depot': 'oui'}):
-            self.assertEqual(self.client.post(url, donnees).status_code, 200)
-            self.assertFalse(RenduEleve.objects.exists())
-        donnees = {'confirme_depot': 'oui', 'nom_fichier_nuage': 'Alice_Exercice.pdf'}
-        self.assertRedirects(self.client.post(url, donnees), reverse('core:mes_travaux_eleve'))
-        self.client.post(url, donnees)
+        self.assertNotContains(page, 'nom_fichier_nuage')
+        self.assertNotContains(page, 'confirme_depot')
+        self.assertContains(self.client.post(url, {}), 'Veuillez sélectionner un fichier')
+        self.assertFalse(RenduEleve.objects.exists())
+
+        def envoyer(destination, **kwargs):
+            self.assertEqual(destination.split('/')[:6], [
+                'https:', '', 'nuage10.apps.education.fr', 'public.php', 'dav', 'files',
+            ])
+            self.assertIn('/depot/', destination)
+            self.assertEqual(kwargs['headers']['X-Nc-Nickname'], f'alice-{self.profil.pk}')
+            self.assertEqual(kwargs['headers']['If-None-Match'], '*')
+            self.assertFalse(kwargs['allow_redirects'])
+            self.assertEqual(kwargs['data'].read(), b'copie')
+            return Mock(status_code=201)
+
+        with patch('core.views_merged_ast.requests.put', side_effect=envoyer) as upload:
+            response = self.client.post(url, {'fichier_rendu': SimpleUploadedFile('copie.pdf', b'copie')})
+            self.assertRedirects(response, reverse('core:mes_travaux_eleve'))
+            self.client.post(url, {'fichier_rendu': SimpleUploadedFile('copie.pdf', b'copie')})
+            self.assertEqual(upload.call_count, 1)
         rendu = RenduEleve.objects.get(travail=travail, eleve=self.profil)
         self.assertFalse(rendu.fichier_rendu)
-        self.assertEqual(rendu.nom_fichier_nuage, 'Alice_Exercice.pdf')
+        self.assertTrue(rendu.rendu)
+        self.assertTrue(rendu.depot_nuage_confirme)
+        self.assertTrue(rendu.nom_fichier_nuage.endswith('.pdf'))
         self.assertEqual(Notification.objects.filter(destinataire=self.prof, type_notification='rendu').count(), 1)
-        self.assertIn('déclare', Notification.objects.get(destinataire=self.prof, type_notification='rendu').message)
-        self.assertContains(self.client.get(reverse('core:mes_travaux_eleve')), 'non vérifié automatiquement')
-        self.assertContains(self.client.get(reverse('core:dashboard_eleve')), 'Dépôt Nuage déclaré, non vérifié automatiquement')
+        self.assertIn('a envoyé son travail dans Nuage', Notification.objects.get(destinataire=self.prof, type_notification='rendu').message)
+        self.assertContains(self.client.get(reverse('core:mes_travaux_eleve')), 'Envoyé dans Nuage')
+        self.assertContains(self.client.get(reverse('core:dashboard_eleve')), 'Envoyé dans Nuage')
         self.client.force_login(self.prof)
         page = self.client.get(reverse('core:travaux_corriger'))
-        self.assertContains(page, 'Dépôt déclaré, non vérifié automatiquement')
+        self.assertContains(page, 'Reçu dans Nuage')
         self.assertContains(page, self.dossier)
         classes = self.client.get(reverse('core:travaux_par_classe'))
         self.assertContains(classes, 'Configurer mon casier Nuage')
-        self.assertContains(classes, 'déclaration(s) Nuage non vérifiée(s)')
-        self.assertContains(self.client.get(reverse('core:travail_detail', args=[travail.pk])), 'Alice_Exercice.pdf')
+        self.assertContains(classes, 'dépôt(s) ou déclaration(s) Nuage')
+        self.assertContains(self.client.get(reverse('core:travail_detail', args=[travail.pk])), rendu.nom_fichier_nuage)
         correction = reverse('core:corriger_rendu', args=[rendu.pk])
         self.assertContains(self.client.get(correction), self.dossier)
         self.assertRedirects(self.client.post(correction, {'note': '', 'appreciation': 'Bien'}), reverse('core:travaux_corriger'))
         rendu.refresh_from_db()
         self.assertTrue(rendu.corrige)
         self.assertIsNone(rendu.note)
+
+    def test_ancienne_declaration_reste_non_verifiee(self):
+        self.creer_casier()
+        travail = self.creer_travail()
+        rendu = RenduEleve.objects.create(travail=travail, eleve=self.profil, nom_fichier_nuage='ancien.pdf')
+        self.client.force_login(self.eleve)
+        self.assertContains(self.client.get(reverse('core:rendre_travail', args=[travail.pk])), "n'est pas vérifié automatiquement")
+        self.assertContains(self.client.get(reverse('core:dashboard_eleve')), 'Dépôt Nuage déclaré, non vérifié automatiquement')
+        self.client.force_login(self.prof)
+        self.assertContains(self.client.get(reverse('core:corriger_rendu', args=[rendu.pk])), 'Dépôt déclaré, non vérifié automatiquement')
+
+    def test_echec_ou_transfert_incertain_ne_sont_pas_annonces_comme_recus(self):
+        self.creer_casier()
+        travail = self.creer_travail()
+        self.client.force_login(self.eleve)
+        url = reverse('core:rendre_travail', args=[travail.pk])
+        for reponse in (Mock(status_code=400), Timeout()):
+            with self.subTest(reponse=reponse):
+                with patch('core.views_merged_ast.requests.put', side_effect=reponse if isinstance(reponse, Exception) else None, return_value=reponse):
+                    page = self.client.post(url, {'fichier_rendu': SimpleUploadedFile('copie.pdf', b'copie')})
+                self.assertEqual(page.status_code, 200)
+                if isinstance(reponse, Exception):
+                    self.assertFalse(RenduEleve.objects.get().rendu)
+                else:
+                    self.assertFalse(RenduEleve.objects.exists())
+                self.assertFalse(Notification.objects.filter(destinataire=self.prof, titre__startswith='Travail reçu').exists())
+        self.assertContains(page, 'Votre professeur a été averti')
+        self.assertEqual(Notification.objects.filter(destinataire=self.prof, titre__startswith='Transfert Nuage à vérifier').count(), 1)
+
+    def test_envoi_refuse_fichier_trop_volumineux_et_lien_incompatible(self):
+        casier = self.creer_casier()
+        travail = self.creer_travail()
+        self.client.force_login(self.eleve)
+        url = reverse('core:rendre_travail', args=[travail.pk])
+        with patch('core.views_merged_ast.requests.put') as upload:
+            page = self.client.post(url, {
+                'fichier_rendu': SimpleUploadedFile('copie.pdf', b'x' * (10 * 1024 * 1024 + 1)),
+            })
+            self.assertContains(page, '10 Mo maximum')
+            casier.lien_depot = 'https://nuage10.apps.education.fr/apps/files'
+            casier.save()
+            travail.lien_depot_casier = casier.lien_depot
+            travail.save()
+            page = self.client.post(url, {'fichier_rendu': SimpleUploadedFile('copie.pdf', b'copie')})
+            self.assertContains(page, 'lien du casier Nuage')
+            upload.assert_not_called()
+        self.assertFalse(RenduEleve.objects.exists())
+
+    def test_envoi_accepte_la_limite_de_10_mo(self):
+        self.creer_casier()
+        travail = self.creer_travail()
+        self.client.force_login(self.eleve)
+        with patch('core.views_merged_ast.requests.put', return_value=Mock(status_code=201)) as upload:
+            response = self.client.post(reverse('core:rendre_travail', args=[travail.pk]), {
+                'fichier_rendu': SimpleUploadedFile('copie.pdf', b'x' * (10 * 1024 * 1024)),
+            })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(upload.call_count, 1)
+        self.assertTrue(RenduEleve.objects.get(travail=travail, eleve=self.profil).depot_nuage_confirme)
+
+    def test_echec_enregistrement_apres_transfert_reste_non_confirme(self):
+        self.creer_casier()
+        travail = self.creer_travail()
+        self.client.force_login(self.eleve)
+        with patch('core.views_merged_ast.requests.put', return_value=Mock(status_code=201)), \
+                patch('core.views_merged_ast.Notification.objects.create', side_effect=DatabaseError('test')):
+            page = self.client.post(reverse('core:rendre_travail', args=[travail.pk]), {
+                'fichier_rendu': SimpleUploadedFile('copie.pdf', b'copie'),
+            })
+        self.assertContains(page, 'notification n&#x27;a pas pu être enregistrée', html=False)
+        rendu = RenduEleve.objects.get(travail=travail, eleve=self.profil)
+        self.assertFalse(rendu.rendu)
+        self.assertFalse(rendu.depot_nuage_confirme)
+        self.assertContains(self.client.get(reverse('core:rendre_travail', args=[travail.pk])), 'Transfert non confirmé')
+
+    def test_transfert_interrompu_peut_etre_reinitialise_par_le_professeur(self):
+        self.creer_casier()
+        travail = self.creer_travail()
+        rendu = RenduEleve.objects.create(travail=travail, eleve=self.profil, rendu=False, nom_fichier_nuage='copie.pdf')
+        url = reverse('core:resoudre_transfert_nuage', args=[rendu.pk])
+        self.client.force_login(self.eleve)
+        self.assertContains(self.client.get(reverse('core:rendre_travail', args=[travail.pk])), 'Transfert non confirmé')
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.assertTrue(RenduEleve.objects.filter(pk=rendu.pk).exists())
+        self.client.force_login(self.collegue)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.client.force_login(self.prof)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.post(url, {'action': 'reessayer'})
+        self.assertTrue(RenduEleve.objects.filter(pk=rendu.pk).exists())
+        RenduEleve.objects.filter(pk=rendu.pk).update(date_rendu=timezone.now() - timedelta(minutes=6))
+        page = self.client.get(reverse('core:travail_detail', args=[travail.pk]))
+        self.assertContains(page, 'Autoriser un nouvel envoi')
+        self.client.post(url, {'action': 'reessayer'})
+        self.assertFalse(RenduEleve.objects.filter(pk=rendu.pk).exists())
+        autre = RenduEleve.objects.create(travail=travail, eleve=self.profil, rendu=False, nom_fichier_nuage='copie.pdf')
+        RenduEleve.objects.filter(pk=autre.pk).update(date_rendu=timezone.now() - timedelta(minutes=6))
+        self.client.post(reverse('core:resoudre_transfert_nuage', args=[autre.pk]), {'action': 'confirmer'})
+        autre.refresh_from_db()
+        self.assertTrue(autre.rendu)
+        self.assertTrue(autre.depot_nuage_confirme)
+        self.assertTrue(Notification.objects.filter(destinataire=self.eleve, titre__startswith='Dépôt Nuage confirmé').exists())
 
     def test_casier_remplace_ou_absent_refuse_les_declarations(self):
         casier = self.creer_casier()

@@ -416,6 +416,7 @@ class RenduEleve(models.Model):
 
     fichier_rendu = models.FileField(upload_to='rendus/', blank=True)
     nom_fichier_nuage = models.CharField(max_length=255, blank=True)
+    depot_nuage_confirme = models.BooleanField(default=False)
     commentaire = models.TextField(blank=True)
 
     date_rendu = models.DateTimeField(auto_now_add=True)

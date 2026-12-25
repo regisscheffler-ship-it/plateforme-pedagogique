@@ -183,7 +183,7 @@
             <div class="rendu-row {% if rendu.corrige %}corrige{% endif %}">
                 <div class="rendu-info">
                     <div class="titre">{{ rendu.travail.titre }}</div>
-                    <div class="date">{% if rendu.travail.depot_nuage %}Dépôt Nuage déclaré, non vérifié automatiquement{% else %}Rendu{% endif %} le {{ rendu.date_rendu|date:"d/m/Y Ã  H:i" }}</div>
+                    <div class="date">{% if not rendu.rendu %}Transfert non confirmé : contactez votre professeur{% elif rendu.travail.depot_nuage and rendu.depot_nuage_confirme %}Envoyé dans Nuage{% elif rendu.travail.depot_nuage %}Dépôt Nuage déclaré, non vérifié automatiquement{% else %}Rendu{% endif %} le {{ rendu.date_rendu|date:"d/m/Y Ã  H:i" }}</div>
                 </div>
                 <div>
                     {% if rendu.corrige and rendu.note %}

@@ -88,6 +88,13 @@ import json
 
 import traceback
 import logging
+import re
+import uuid
+from urllib.parse import quote
+
+import requests
+from django.db import DatabaseError, IntegrityError
+from django.utils.text import slugify
 
 
 import csv
@@ -1407,7 +1414,7 @@ def travaux_par_classe(request, classe_id=None):
         ).order_by('-date_creation')
 
         for t in travaux:
-            t.nb_rendus = t.rendus.count() if hasattr(t, 'rendus') else 0
+            t.nb_rendus = t.rendus.filter(rendu=True).count() if hasattr(t, 'rendus') else 0
             t.nb_eleves_classe = classe.eleves.filter(
                 compte_approuve=True, est_sorti=False
             ).count()
@@ -1502,6 +1509,11 @@ def travail_create(request, classe_id):
 def travail_detail(request, pk):
     travail = get_object_or_404(TravailARendre, pk=pk, createur=request.user)
     rendus  = travail.rendus.select_related('eleve__user').order_by('date_rendu')
+    for rendu in rendus:
+        rendu.peut_annuler_transfert = (
+            travail.depot_nuage and not rendu.rendu
+            and rendu.date_rendu <= timezone.now() - timedelta(minutes=5)
+        )
     
     # Élèves de la classe
     eleves_classe = ProfilUtilisateur.objects.filter(
@@ -1510,7 +1522,7 @@ def travail_detail(request, pk):
     ).select_related('user')
     
     # Élèves sans rendu
-    eleves_ayant_rendu = set(rendus.values_list('eleve_id', flat=True))
+    eleves_ayant_rendu = set(rendus.filter(rendu=True).values_list('eleve_id', flat=True))
     eleves_sans_rendu = [e for e in eleves_classe if e.id not in eleves_ayant_rendu]
     
     return render(request, 'core/travail_detail.html', {
@@ -1520,6 +1532,7 @@ def travail_detail(request, pk):
         'eleves_sans_rendu':  eleves_sans_rendu,
         'nb_manquants':       len(eleves_sans_rendu),
         'nb_corriges':        rendus.filter(corrige=True).count(),
+        'nb_rendus':          rendus.filter(rendu=True).count(),
         'casier': CasierNuage.objects.filter(createur=request.user, classe=travail.classe, lien_depot=travail.lien_depot_casier).first() if travail.depot_nuage else None,
     })
 
@@ -1545,32 +1558,96 @@ def rendre_travail(request, pk):
     
     if request.method == 'POST' and not deja_rendu:
         if travail.depot_nuage:
-            nom_fichier = request.POST.get('nom_fichier_nuage', '').strip()
+            fichier_rendu = request.FILES.get('fichier_rendu')
+            lien = re.fullmatch(
+                r'https://(nuage\d*\.apps\.education\.fr)(?::443)?/(?:index\.php/)?s/([a-zA-Z0-9]+)/?',
+                casier.lien_depot, re.IGNORECASE,
+            ) if casier else None
             if not casier:
                 messages.error(request, "Le casier Nuage est indisponible ou a été remplacé. Contactez votre professeur.")
-            elif request.POST.get('confirme_depot') != 'oui':
-                messages.error(request, 'Confirmez avoir déposé votre fichier dans Nuage.')
-            elif not nom_fichier or len(nom_fichier) > 255:
-                messages.error(request, 'Indiquez le nom du fichier déposé (255 caractères maximum).')
+            elif not lien:
+                messages.error(request, "Le lien du casier Nuage n'est pas compatible. Contactez votre professeur.")
+            elif not fichier_rendu:
+                messages.error(request, 'Veuillez sélectionner un fichier.')
+            elif fichier_rendu.size > 10 * 1024 * 1024:
+                messages.error(request, 'Fichier trop volumineux (10 Mo maximum).')
             else:
-                with transaction.atomic():
-                    rendu, created = RenduEleve.objects.get_or_create(
-                        travail=travail, eleve=profil,
-                        defaults={
-                            'nom_fichier_nuage': nom_fichier,
-                            'commentaire': request.POST.get('commentaire', ''),
-                            'rendu': True,
-                        },
+                extension = os.path.splitext(fichier_rendu.name)[1].lower()
+                if not re.fullmatch(r'\.[a-z0-9]{1,10}', extension):
+                    extension = ''
+                nom_fichier = (
+                    f"{slugify(travail.titre)[:60] or 'travail'}-{travail.pk}-"
+                    f"{profil.pk}-{uuid.uuid4().hex[:16]}{extension}"
+                )
+                surnom = f"{slugify(request.user.get_full_name())[:60] or 'eleve'}-{profil.pk}"
+                try:
+                    rendu = RenduEleve.objects.create(
+                        travail=travail, eleve=profil, rendu=False,
+                        nom_fichier_nuage=nom_fichier,
+                        commentaire=request.POST.get('commentaire', ''),
                     )
-                    if created:
+                except IntegrityError:
+                    messages.error(request, 'Un envoi existe déjà ou est en cours pour ce travail.')
+                    return redirect('core:rendre_travail', pk=travail.pk)
+                try:
+                    response = requests.put(
+                        f'https://{lien.group(1)}/public.php/dav/files/{lien.group(2)}/{quote(nom_fichier)}',
+                        data=fichier_rendu,
+                        headers={
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-Nc-Nickname': surnom,
+                            'If-None-Match': '*',
+                            'Content-Type': 'application/octet-stream',
+                        },
+                        timeout=(5, 30), allow_redirects=False,
+                    )
+                except requests.RequestException:
+                    response = None
+                if response is not None and response.status_code == 201:
+                    try:
+                        with transaction.atomic():
+                            rendu.rendu = True
+                            rendu.depot_nuage_confirme = True
+                            rendu.date_rendu = timezone.now()
+                            rendu.save(update_fields=['rendu', 'depot_nuage_confirme', 'date_rendu'])
+                            Notification.objects.create(
+                                destinataire=travail.createur, type_notification='rendu',
+                                titre=f'Travail reçu dans Nuage : {travail.titre}'[:200],
+                                message=f'{request.user.get_full_name()} a envoyé son travail dans Nuage.',
+                                lien=reverse('core:travail_detail', args=[travail.id]),
+                            )
+                    except DatabaseError:
+                        logging.getLogger(__name__).error(
+                            'Confirmation Nuage impossible pour travail %s, eleve %s', travail.pk, profil.pk,
+                        )
+                        rendu.rendu = False
+                        rendu.depot_nuage_confirme = False
+                        messages.error(request, "Nuage a reçu le fichier, mais la notification n'a pas pu être enregistrée. Prévenez votre professeur avant de réessayer.")
+                        return render(request, 'core/rendre_travail.html', {
+                            'travail': travail, 'deja_rendu': rendu, 'casier': casier,
+                        })
+                    messages.success(request, 'Votre travail a été envoyé dans Nuage et votre professeur a été averti.')
+                    return redirect('core:mes_travaux_eleve')
+                incertain = response is None or response.status_code >= 500 or response.status_code in (204, 409, 412)
+                with transaction.atomic():
+                    if incertain:
                         Notification.objects.create(
                             destinataire=travail.createur, type_notification='rendu',
-                            titre=f'Dépôt Nuage déclaré : {travail.titre}'[:200],
-                            message=f'{request.user.get_full_name()} déclare avoir déposé son travail. Vérifiez le casier Nuage.',
+                            titre=f'Transfert Nuage à vérifier : {travail.titre}'[:200],
+                            message=f"Le transfert de {request.user.get_full_name()} n'a pas pu être confirmé. Vérifiez dans Nuage si le fichier {nom_fichier} est présent.",
                             lien=reverse('core:travail_detail', args=[travail.id]),
                         )
-                messages.success(request, 'Dépôt déclaré. Votre professeur doit le vérifier dans Nuage.')
-                return redirect('core:mes_travaux_eleve')
+                    else:
+                        rendu.delete()
+                logging.getLogger(__name__).warning(
+                    'Transfert Nuage non confirme pour travail %s, eleve %s (statut %s)',
+                    travail.pk, profil.pk, response.status_code if response is not None else 'reseau',
+                )
+                if incertain:
+                    messages.error(request, "L'envoi n'a pas pu être confirmé. Votre professeur a été averti : contactez-le avant de réessayer.")
+                    deja_rendu = rendu
+                else:
+                    messages.error(request, "Nuage a refusé le fichier. Vérifiez le casier avec votre professeur avant de réessayer.")
             return render(request, 'core/rendre_travail.html', {
                 'travail': travail, 'deja_rendu': deja_rendu, 'casier': casier,
             })
@@ -1610,6 +1687,36 @@ def rendre_travail(request, pk):
     return render(request, 'core/rendre_travail.html', {
         'travail': travail, 'deja_rendu': deja_rendu, 'casier': casier,
     })
+
+
+@user_passes_test(est_professeur)
+@require_POST
+def resoudre_transfert_nuage(request, pk):
+    rendu = get_object_or_404(
+        RenduEleve, pk=pk, travail__createur=request.user,
+        travail__depot_nuage=True, rendu=False,
+    )
+    travail_id = rendu.travail_id
+    if rendu.date_rendu > timezone.now() - timedelta(minutes=5):
+        messages.error(request, "Le transfert peut encore être en cours. Réessayez dans quelques minutes.")
+    elif request.POST.get('action') == 'confirmer':
+        with transaction.atomic():
+            rendu.rendu = True
+            rendu.depot_nuage_confirme = True
+            rendu.save(update_fields=['rendu', 'depot_nuage_confirme'])
+            Notification.objects.create(
+                destinataire=rendu.eleve.user, type_notification='rendu',
+                titre=f'Dépôt Nuage confirmé : {rendu.travail.titre}'[:200],
+                message='Votre professeur a confirmé la présence de votre fichier dans Nuage.',
+                lien=reverse('core:rendre_travail', args=[travail_id]),
+            )
+        messages.success(request, 'Le dépôt a été confirmé et l’élève a été averti.')
+    elif request.POST.get('action') != 'reessayer':
+        messages.error(request, 'Action de transfert invalide.')
+    else:
+        rendu.delete()
+        messages.success(request, "L'envoi non confirmé a été supprimé ; l'élève peut réessayer.")
+    return redirect('core:travail_detail', pk=travail_id)
 
 
 def mes_travaux_eleve(request):
@@ -1677,7 +1784,7 @@ def travaux_corriger(request):
 
 @user_passes_test(est_professeur)
 def corriger_rendu(request, pk):
-    rendu = get_object_or_404(RenduEleve, id=pk, travail__createur=request.user)
+    rendu = get_object_or_404(RenduEleve, id=pk, travail__createur=request.user, rendu=True)
     if request.method == 'POST':
         rendu.note = request.POST.get('note') or None
         rendu.appreciation = request.POST.get('appreciation', '')
@@ -1715,7 +1822,7 @@ def corriger_rendu(request, pk):
 @user_passes_test(est_professeur)
 @require_POST
 def marquer_corrige(request, pk):
-    rendu = get_object_or_404(RenduEleve, id=pk, travail__createur=request.user)
+    rendu = get_object_or_404(RenduEleve, id=pk, travail__createur=request.user, rendu=True)
     rendu.corrige = True
     rendu.date_correction = timezone.now()
     rendu.save()

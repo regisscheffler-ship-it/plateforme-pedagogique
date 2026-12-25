@@ -640,7 +640,7 @@
                 {% for rendu in mes_rendus|slice:":5" %}
                 <div class="travail-item rendu">
                     <h4>{{ rendu.travail.titre }}</h4>
-                    {% if rendu.travail.depot_nuage %}<p>Dépôt Nuage déclaré, non vérifié automatiquement.</p>{% endif %}
+                    {% if not rendu.rendu %}<p>Transfert non confirmé : contactez votre professeur.</p>{% elif rendu.travail.depot_nuage and rendu.depot_nuage_confirme %}<p>Envoyé dans Nuage.</p>{% elif rendu.travail.depot_nuage %}<p>Dépôt Nuage déclaré, non vérifié automatiquement.</p>{% endif %}
                     <div class="travail-meta">
                         <span class="travail-date" style="background:#d4edda;color:#155724;">
                             <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">

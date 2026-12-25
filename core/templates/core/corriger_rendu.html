@@ -146,7 +146,7 @@
         </div>
         {% endif %}
         {% if rendu.travail.depot_nuage %}
-        <p>Dépôt déclaré, non vérifié automatiquement : <strong>{{ rendu.nom_fichier_nuage }}</strong>. Vérifiez le fichier dans Nuage avant de corriger.</p>
+        <p>{% if rendu.depot_nuage_confirme %}Fichier reçu dans Nuage{% else %}Dépôt déclaré, non vérifié automatiquement{% endif %} : <strong>{{ rendu.nom_fichier_nuage }}</strong>. Ouvrez le fichier dans Nuage pour le corriger.</p>
         {% if casier.lien_dossier %}
         <a href="{{ casier.lien_dossier }}" target="_blank" rel="noopener noreferrer" class="btn-dl">Ouvrir mon dossier Nuage</a>
         {% elif not casier %}

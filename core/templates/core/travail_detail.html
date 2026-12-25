@@ -181,8 +181,8 @@
             <div class="stat-label">Élèves dans la classe</div>
         </div>
         <div class="stat-box green">
-            <div class="stat-val">{{ rendus|length }}</div>
-            <div class="stat-label">{% if travail.depot_nuage %}Dépôts déclarés{% else %}Travaux rendus{% endif %}</div>
+            <div class="stat-val">{{ nb_rendus }}</div>
+            <div class="stat-label">{% if travail.depot_nuage %}Dépôts et déclarations{% else %}Travaux rendus{% endif %}</div>
         </div>
         <div class="stat-box red">
             <div class="stat-val">{{ nb_manquants }}</div>
@@ -238,7 +238,7 @@
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            {% if travail.depot_nuage %}Dépôts déclarés (non vérifiés automatiquement){% else %}Travaux rendus{% endif %} ({{ rendus|length }})
+            {% if travail.depot_nuage %}Dépôts, déclarations et transferts en attente{% else %}Travaux rendus{% endif %} ({{ rendus|length }})
         </div>
         {% if travail.depot_nuage %}
         <p>Vérifiez les fichiers dans Nuage avant de les corriger.
@@ -258,11 +258,26 @@
                         {{ rendu.eleve.user.last_name|upper }} {{ rendu.eleve.user.first_name }}
                     </div>
                     <div class="rendu-date">
-                        {% if travail.depot_nuage %}Déclaré : {{ rendu.nom_fichier_nuage }}{% else %}Rendu{% endif %} le {{ rendu.date_rendu|date:"d/m/Y à H:i" }}
+                        {% if not rendu.rendu %}Transfert non confirmé : {{ rendu.nom_fichier_nuage }}{% elif travail.depot_nuage and rendu.depot_nuage_confirme %}Reçu dans Nuage : {{ rendu.nom_fichier_nuage }}{% elif travail.depot_nuage %}Déclaré, non vérifié automatiquement : {{ rendu.nom_fichier_nuage }}{% else %}Rendu{% endif %} le {{ rendu.date_rendu|date:"d/m/Y à H:i" }}
                         {% if rendu.commentaire %} · "{{ rendu.commentaire|truncatewords:8 }}"{% endif %}
                     </div>
                 </div>
                 <div class="rendu-actions">
+                    {% if not rendu.rendu %}
+                        <span class="badge-en-cours">Transfert non confirmé</span>
+                        {% if rendu.peut_annuler_transfert %}
+                        <form method="post" action="{% url 'core:resoudre_transfert_nuage' rendu.id %}" onsubmit="return confirm('Confirmez-vous avoir trouvé le fichier dans Nuage ?')">
+                            {% csrf_token %}
+                            <button type="submit" name="action" value="confirmer" class="btn-corriger">Confirmer le dépôt</button>
+                        </form>
+                        <form method="post" action="{% url 'core:resoudre_transfert_nuage' rendu.id %}" onsubmit="return confirm('Vérifiez d’abord dans Nuage si le fichier est présent. Autoriser l’élève à réessayer ?')">
+                            {% csrf_token %}
+                            <button type="submit" name="action" value="reessayer" class="btn-corriger">Autoriser un nouvel envoi</button>
+                        </form>
+                        {% else %}
+                        <span>Attendez quelques minutes, puis vérifiez dans Nuage.</span>
+                        {% endif %}
+                    {% else %}
                     {% if rendu.corrige and rendu.note %}
                         <span class="badge-note">{{ rendu.note }}/20</span>
                     {% elif rendu.corrige %}
@@ -287,6 +302,7 @@
                         </svg>
                         {% if rendu.corrige %}Modifier{% else %}Corriger{% endif %}
                     </a>
+                    {% endif %}
                 </div>
             </div>
             {% endfor %}

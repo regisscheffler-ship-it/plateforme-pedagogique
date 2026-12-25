@@ -27,7 +27,7 @@ VIEW_NAMES = [
     'fiche_contrat_supprimer', 'fiche_contrat_archiver', 'generer_fiches_eleves', 'generer_fiches_evaluation',
     'valider_contrat', 'valider_fiches_evaluation', 'eleve_voir_fiche_contrat', 'eleve_voir_fiche_evaluation', 'eleve_fiche_complete',
     'travaux_creer', 'travaux_corriger', 'travaux_par_classe', 'travail_create', 'travail_detail', 'travail_delete', 'casier_nuage_configurer',
-    'mes_travaux_eleve', 'rendre_travail', 'corriger_rendu', 'marquer_corrige',
+    'mes_travaux_eleve', 'rendre_travail', 'corriger_rendu', 'marquer_corrige', 'resoudre_transfert_nuage',
     'communication_eleve', 'communication_prof', 'communication_repondre', 'communication_supprimer', 'communication_marquer_lu', 'communication_consulter', 'communication_telecharger', 'communications_list', 'communications_export_pdf',
     'mes_notifications', 'marquer_notification_lue', 'marquer_toutes_lues',
     'archives', 'archives_internes', 'archive_nuage_modifier', 'archive_nuage_supprimer',

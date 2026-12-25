@@ -183,6 +183,7 @@ urlpatterns = [
     path('travaux/<int:pk>/rendre/',          views.rendre_travail,    name='rendre_travail'),
     path('travaux/<int:pk>/corriger/',        views.corriger_rendu,    name='corriger_rendu'),
     path('travaux/<int:pk>/marquer-corrige/', views.marquer_corrige,   name='marquer_corrige'),
+    path('travaux/transfert/<int:pk>/resoudre/', views.resoudre_transfert_nuage, name='resoudre_transfert_nuage'),
 
     # COMMUNICATIONS (ÉLÈVE → PROFESSEUR)
     path('communication/',                                views.communication_eleve,  name='communication_eleve'),

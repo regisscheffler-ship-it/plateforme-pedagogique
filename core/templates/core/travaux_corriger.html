@@ -264,7 +264,7 @@
                                 <line x1="8" y1="2" x2="8" y2="6"/>
                                 <line x1="3" y1="10" x2="21" y2="10"/>
                             </svg>
-                            {% if rendu.travail.depot_nuage %}Dépôt déclaré, non vérifié automatiquement : {{ rendu.nom_fichier_nuage }}{% else %}Rendu{% endif %} le {{ rendu.date_rendu|date:"d/m/Y à H:i" }}
+                            {% if rendu.travail.depot_nuage and rendu.depot_nuage_confirme %}Reçu dans Nuage : {{ rendu.nom_fichier_nuage }}{% elif rendu.travail.depot_nuage %}Dépôt déclaré, non vérifié automatiquement : {{ rendu.nom_fichier_nuage }}{% else %}Rendu{% endif %} le {{ rendu.date_rendu|date:"d/m/Y à H:i" }}
                         </div>
                     </div>
                     {% if rendu.commentaire %}
