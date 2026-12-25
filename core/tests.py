@@ -1243,6 +1243,12 @@ class TestProfessorAccountsAndThemeOwners(TestCase):
             user=self.prof, type_utilisateur='professeur', compte_approuve=True,
         )
 
+    def test_gestion_des_profils_affiche_le_nouveau_nom(self):
+        self.client.force_login(self.admin)
+
+        self.assertContains(self.client.get(reverse('core:dashboard_professeur')), 'Gestion des Profils')
+        self.assertContains(self.client.get(reverse('core:gestion_eleves')), 'Gestion des Profils')
+
     def test_administrateur_cree_un_compte_professeur(self):
         self.client.force_login(self.admin)
 
