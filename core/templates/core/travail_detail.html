@@ -182,7 +182,7 @@
         </div>
         <div class="stat-box green">
             <div class="stat-val">{{ rendus|length }}</div>
-            <div class="stat-label">Travaux rendus</div>
+            <div class="stat-label">{% if travail.depot_nuage %}Dépôts déclarés{% else %}Travaux rendus{% endif %}</div>
         </div>
         <div class="stat-box red">
             <div class="stat-val">{{ nb_manquants }}</div>
@@ -238,8 +238,17 @@
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            Travaux rendus ({{ rendus|length }})
+            {% if travail.depot_nuage %}Dépôts déclarés (non vérifiés automatiquement){% else %}Travaux rendus{% endif %} ({{ rendus|length }})
         </div>
+        {% if travail.depot_nuage %}
+        <p>Vérifiez les fichiers dans Nuage avant de les corriger.
+            {% if casier.lien_dossier %}
+            <a href="{{ casier.lien_dossier }}" target="_blank" rel="noopener noreferrer">Ouvrir mon dossier Nuage</a>
+            {% elif not casier %}
+            Le casier a été remplacé ou supprimé : retrouvez l'ancien dossier dans Nuage.
+            {% endif %}
+        </p>
+        {% endif %}
 
         {% if rendus %}
             {% for rendu in rendus %}
@@ -249,7 +258,7 @@
                         {{ rendu.eleve.user.last_name|upper }} {{ rendu.eleve.user.first_name }}
                     </div>
                     <div class="rendu-date">
-                        Rendu le {{ rendu.date_rendu|date:"d/m/Y à H:i" }}
+                        {% if travail.depot_nuage %}Déclaré : {{ rendu.nom_fichier_nuage }}{% else %}Rendu{% endif %} le {{ rendu.date_rendu|date:"d/m/Y à H:i" }}
                         {% if rendu.commentaire %} · "{{ rendu.commentaire|truncatewords:8 }}"{% endif %}
                     </div>
                 </div>

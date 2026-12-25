@@ -80,7 +80,7 @@ from django.db.models.functions import ExtractYear, TruncDate
 from operator import attrgetter
 
 
-from .forms import PFMPForm, PortfolioLienForm, DossierLISACForm, LienLISACForm, LienArchiveNuageForm
+from .forms import PFMPForm, PortfolioLienForm, DossierLISACForm, LienLISACForm, LienArchiveNuageForm, CasierNuageForm
 
 
 import json
@@ -98,7 +98,7 @@ import io
 
 from .models import (
     ProfilUtilisateur, Niveau, Classe, Theme, Dossier,
-    Fichier, TypeRessource, TravailARendre, RenduEleve,
+    Fichier, TypeRessource, TravailARendre, RenduEleve, CasierNuage,
     Notification, Archive, LienArchiveNuage, EtablissementOrigine,
     Referentiel, BlocCompetence, Competence,
     CompetenceProfessionnelle, SousCompetence,
@@ -1392,6 +1392,7 @@ def fichier_delete(request, pk):
     return redirect('core:dossier_detail', pk=dossier_id)
 
 
+@user_passes_test(est_professeur)
 def travaux_par_classe(request, classe_id=None):
     classes = Classe.objects.filter(actif=True).order_by('nom')
 
@@ -1423,8 +1424,25 @@ def travaux_par_classe(request, classe_id=None):
     })
 
 
+@user_passes_test(est_professeur)
+def casier_nuage_configurer(request, classe_id):
+    classe = get_object_or_404(Classe, pk=classe_id)
+    casier = CasierNuage.objects.filter(createur=request.user, classe=classe).first()
+    form = CasierNuageForm(request.POST if request.method == 'POST' else None, instance=casier)
+    if request.method == 'POST' and form.is_valid():
+        casier = form.save(commit=False)
+        casier.createur = request.user
+        casier.classe = classe
+        casier.save()
+        messages.success(request, 'Casier Nuage enregistré pour cette classe.')
+        return redirect('core:travaux_par_classe')
+    return render(request, 'core/casier_nuage_configurer.html', {'classe': classe, 'form': form})
+
+
+@user_passes_test(est_professeur)
 def travail_create(request, classe_id):
     classe = get_object_or_404(Classe, pk=classe_id)
+    casier = CasierNuage.objects.filter(createur=request.user, classe=classe).first()
 
     if request.method == 'POST':
         from datetime import datetime
@@ -1432,12 +1450,22 @@ def travail_create(request, classe_id):
         description     = request.POST.get('description', '').strip()
         date_limite_str = request.POST.get('date_limite')
         fichier         = request.FILES.get('fichier_consigne')
+        mode_remise = request.POST.get('mode_remise', 'plateforme')
 
-        if titre and date_limite_str:
+        if titre and date_limite_str and len(titre) <= 200:
+            if mode_remise not in ('nuage', 'plateforme'):
+                messages.error(request, 'Choisissez un mode de remise valide.')
+                return render(request, 'core/travail_create.html', {'classe': classe, 'casier': casier})
+            if mode_remise == 'nuage' and not casier:
+                messages.error(request, 'Configurez votre casier Nuage pour cette classe avant de publier ce travail.')
+                return render(request, 'core/travail_create.html', {'classe': classe, 'casier': casier})
             try:
                 date_limite = datetime.strptime(date_limite_str, "%Y-%m-%dT%H:%M")
             except (ValueError, TypeError):
-                date_limite = date_limite_str
+                messages.error(request, 'Indiquez une date limite valide.')
+                return render(request, 'core/travail_create.html', {'classe': classe, 'casier': casier})
+            if settings.USE_TZ:
+                date_limite = timezone.make_aware(date_limite)
 
             travail = TravailARendre.objects.create(
                 titre=titre,
@@ -1446,6 +1474,8 @@ def travail_create(request, classe_id):
                 classe=classe,
                 createur=request.user,
                 fichier_consigne=fichier,
+                depot_nuage=(mode_remise == 'nuage'),
+                lien_depot_casier=casier.lien_depot if mode_remise == 'nuage' else '',
             )
             # ✅ Notification à chaque élève de la classe
             eleves = ProfilUtilisateur.objects.filter(
@@ -1457,16 +1487,18 @@ def travail_create(request, classe_id):
                 Notification.objects.create(
                     destinataire=eleve.user,
                     type_notification='nouveau_cours',
-                    titre=f'Nouveau travail : {titre}',
+                    titre=f'Nouveau travail : {titre}'[:200],
                     message=f'Un nouveau travail vous a été attribué pour le {dl_str}.',
                     lien=reverse('core:rendre_travail', args=[travail.id])
                 )
             messages.success(request, f'Travail « {titre} » publié et {eleves.count()} élève(s) notifié(s).')
             return redirect('core:travaux_par_classe')
+        messages.error(request, 'Indiquez un titre de 200 caractères maximum et une date limite.')
 
-    return render(request, 'core/travail_create.html', {'classe': classe})
+    return render(request, 'core/travail_create.html', {'classe': classe, 'casier': casier})
 
 
+@user_passes_test(est_professeur)
 def travail_detail(request, pk):
     travail = get_object_or_404(TravailARendre, pk=pk, createur=request.user)
     rendus  = travail.rendus.select_related('eleve__user').order_by('date_rendu')
@@ -1488,6 +1520,7 @@ def travail_detail(request, pk):
         'eleves_sans_rendu':  eleves_sans_rendu,
         'nb_manquants':       len(eleves_sans_rendu),
         'nb_corriges':        rendus.filter(corrige=True).count(),
+        'casier': CasierNuage.objects.filter(createur=request.user, classe=travail.classe, lien_depot=travail.lien_depot_casier).first() if travail.depot_nuage else None,
     })
 
 
@@ -1499,6 +1532,7 @@ def travail_delete(request, pk):
     return redirect('core:travaux_par_classe')
 
 
+@user_passes_test(est_eleve)
 def rendre_travail(request, pk):
     travail = get_object_or_404(TravailARendre, id=pk, actif=True)
     profil = request.user.profil
@@ -1507,8 +1541,39 @@ def rendre_travail(request, pk):
     
     # Vérifier si déjà rendu
     deja_rendu = RenduEleve.objects.filter(travail=travail, eleve=profil).first()
+    casier = CasierNuage.objects.filter(createur=travail.createur, classe=travail.classe, lien_depot=travail.lien_depot_casier).first() if travail.depot_nuage else None
     
     if request.method == 'POST' and not deja_rendu:
+        if travail.depot_nuage:
+            nom_fichier = request.POST.get('nom_fichier_nuage', '').strip()
+            if not casier:
+                messages.error(request, "Le casier Nuage est indisponible ou a été remplacé. Contactez votre professeur.")
+            elif request.POST.get('confirme_depot') != 'oui':
+                messages.error(request, 'Confirmez avoir déposé votre fichier dans Nuage.')
+            elif not nom_fichier or len(nom_fichier) > 255:
+                messages.error(request, 'Indiquez le nom du fichier déposé (255 caractères maximum).')
+            else:
+                with transaction.atomic():
+                    rendu, created = RenduEleve.objects.get_or_create(
+                        travail=travail, eleve=profil,
+                        defaults={
+                            'nom_fichier_nuage': nom_fichier,
+                            'commentaire': request.POST.get('commentaire', ''),
+                            'rendu': True,
+                        },
+                    )
+                    if created:
+                        Notification.objects.create(
+                            destinataire=travail.createur, type_notification='rendu',
+                            titre=f'Dépôt Nuage déclaré : {travail.titre}'[:200],
+                            message=f'{request.user.get_full_name()} déclare avoir déposé son travail. Vérifiez le casier Nuage.',
+                            lien=reverse('core:travail_detail', args=[travail.id]),
+                        )
+                messages.success(request, 'Dépôt déclaré. Votre professeur doit le vérifier dans Nuage.')
+                return redirect('core:mes_travaux_eleve')
+            return render(request, 'core/rendre_travail.html', {
+                'travail': travail, 'deja_rendu': deja_rendu, 'casier': casier,
+            })
         fichier_rendu = request.FILES.get('fichier_rendu')
         if fichier_rendu:
             if fichier_rendu.size > 10 * 1024 * 1024:
@@ -1543,8 +1608,7 @@ def rendre_travail(request, pk):
             messages.error(request, '❌ Veuillez sélectionner un fichier.')
     
     return render(request, 'core/rendre_travail.html', {
-        'travail':    travail,
-        'deja_rendu': deja_rendu,
+        'travail': travail, 'deja_rendu': deja_rendu, 'casier': casier,
     })
 
 
@@ -1586,15 +1650,24 @@ def travaux_creer(request):
     })
 
 
+@user_passes_test(est_professeur)
 def travaux_corriger(request):
     """Liste des rendus à corriger."""
     rendus = RenduEleve.objects.filter(
         travail__createur=request.user,
-        corrige=False
+        corrige=False,
+        rendu=True,
     ).select_related('travail', 'eleve__user').order_by('date_rendu')
+    casiers = {
+        casier.classe_id: casier
+        for casier in CasierNuage.objects.filter(createur=request.user)
+    }
+    for rendu in rendus:
+        casier = casiers.get(rendu.travail.classe_id)
+        rendu.casier_nuage = casier if rendu.travail.depot_nuage and casier and casier.lien_depot == rendu.travail.lien_depot_casier else None
 
     nb_messages_non_lus = MessageEleve.objects.filter(
-        professeur=request.user.profil, lu=False
+        professeur__user=request.user, lu=False
     ).count()
     return render(request, 'core/travaux_corriger.html', {
         'rendus': rendus,
@@ -1602,17 +1675,18 @@ def travaux_corriger(request):
     })
 
 
+@user_passes_test(est_professeur)
 def corriger_rendu(request, pk):
-    rendu = get_object_or_404(RenduEleve, id=pk)
+    rendu = get_object_or_404(RenduEleve, id=pk, travail__createur=request.user)
     if request.method == 'POST':
-        rendu.note = request.POST.get('note')
+        rendu.note = request.POST.get('note') or None
         rendu.appreciation = request.POST.get('appreciation', '')
         rendu.corrige = True
         rendu.date_correction = timezone.now()
         rendu.save()
         Notification.objects.create(
             destinataire=rendu.eleve.user, type_notification='correction',
-            titre=f"Travail corrigé : {rendu.travail.titre}",
+            titre=f"Travail corrigé : {rendu.travail.titre}"[:200],
             message=f"Note : {rendu.note}/20" if rendu.note else "Travail vérifié",
             lien='/dashboard/eleve/'
         )
@@ -1634,11 +1708,14 @@ def corriger_rendu(request, pk):
         'nb_manquants': len(eleves_sans_rendu),
         'nb_rendus': travail.rendus.count(),
         'nb_eleves_classe': eleves_classe.count(),
+        'casier': CasierNuage.objects.filter(createur=request.user, classe=travail.classe, lien_depot=travail.lien_depot_casier).first() if travail.depot_nuage else None,
     })
 
 
+@user_passes_test(est_professeur)
+@require_POST
 def marquer_corrige(request, pk):
-    rendu = get_object_or_404(RenduEleve, id=pk)
+    rendu = get_object_or_404(RenduEleve, id=pk, travail__createur=request.user)
     rendu.corrige = True
     rendu.date_correction = timezone.now()
     rendu.save()
@@ -6183,7 +6260,7 @@ def dashboard_professeur(request):
         'nb_garcons':            ProfilUtilisateur.objects.filter(type_utilisateur='eleve', compte_approuve=True, est_sorti=False, sexe='M').count(),
         'nb_filles':             ProfilUtilisateur.objects.filter(type_utilisateur='eleve', compte_approuve=True, est_sorti=False, sexe='F').count(),
         'nb_themes':             Theme.objects.count(),
-        'nb_travaux_a_corriger': RenduEleve.objects.filter(corrige=False, rendu=True).count(),
+        'nb_travaux_a_corriger': RenduEleve.objects.filter(travail__createur=request.user, corrige=False, rendu=True).count(),
         'nb_travaux_publies':    TravailARendre.objects.filter(actif=True).count(),
         'nb_notifications':      Notification.objects.filter(destinataire=request.user, lue=False).count(),
         'nb_pfmp':               PFMP.objects.filter(actif=True).count(),

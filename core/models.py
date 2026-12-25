@@ -357,6 +357,23 @@ class Fichier(models.Model):
 # =====================================================
 # TRAVAIL À RENDRE
 # =====================================================
+class CasierNuage(models.Model):
+    createur = models.ForeignKey(User, on_delete=models.CASCADE, related_name='casiers_nuage')
+    classe = models.ForeignKey(Classe, on_delete=models.CASCADE, related_name='casiers_nuage')
+    lien_depot = models.URLField('Lien de demande de fichier Nuage', max_length=2048)
+    lien_dossier = models.URLField('Lien du dossier Nuage pour le professeur', max_length=2048, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['createur', 'classe'], name='casier_nuage_prof_classe_unique'),
+        ]
+        verbose_name = 'Casier Nuage'
+        verbose_name_plural = 'Casiers Nuage'
+
+    def __str__(self):
+        return f'{self.classe} - {self.createur}'
+
+
 class TravailARendre(models.Model):
     classe = models.ForeignKey(Classe, on_delete=models.CASCADE, related_name='travaux')
     titre = models.CharField(max_length=200)
@@ -365,6 +382,8 @@ class TravailARendre(models.Model):
 
     dossier = models.ForeignKey(Dossier, on_delete=models.SET_NULL, null=True, blank=True, related_name='travaux')
     fichier_consigne = models.FileField(upload_to='consignes/', blank=True, null=True)
+    depot_nuage = models.BooleanField(default=False)
+    lien_depot_casier = models.URLField(max_length=2048, blank=True)
 
     createur = models.ForeignKey(User, on_delete=models.CASCADE)
     date_creation = models.DateTimeField(auto_now_add=True)
@@ -395,7 +414,8 @@ class RenduEleve(models.Model):
     travail = models.ForeignKey(TravailARendre, on_delete=models.CASCADE, related_name='rendus')
     eleve = models.ForeignKey(ProfilUtilisateur, on_delete=models.CASCADE, related_name='mes_rendus')
 
-    fichier_rendu = models.FileField(upload_to='rendus/')
+    fichier_rendu = models.FileField(upload_to='rendus/', blank=True)
+    nom_fichier_nuage = models.CharField(max_length=255, blank=True)
     commentaire = models.TextField(blank=True)
 
     date_rendu = models.DateTimeField(auto_now_add=True)

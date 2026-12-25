@@ -142,8 +142,13 @@
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
             <polyline points="22 4 12 14.01 9 11.01"></polyline>
         </svg>
+        {% if travail.depot_nuage %}
+        <h3>Dépôt déclaré</h3>
+        <p>Vous avez déclaré le fichier « {{ deja_rendu.nom_fichier_nuage }} » le {{ deja_rendu.date_rendu|date:"d/m/Y à H:i" }}. Le dépôt n'est pas vérifié automatiquement.</p>
+        {% else %}
         <h3>✅ Travail déjà rendu !</h3>
         <p>Vous avez rendu ce travail le {{ deja_rendu.date_rendu|date:"d/m/Y à H:i" }}.</p>
+        {% endif %}
         {% if deja_rendu.corrige %}
             {% if deja_rendu.note %}<p style="font-size:1.1rem;font-weight:700;margin-top:0.5rem;">Note : {{ deja_rendu.note }}/20</p>{% endif %}
             {% if deja_rendu.appreciation %}<p style="color:#047857;">{{ deja_rendu.appreciation }}</p>{% endif %}
@@ -162,6 +167,30 @@
             </svg>
             Rendre mon travail
         </h3>
+        {% if travail.depot_nuage %}
+            {% if casier %}
+            <p>1. Nommez votre fichier avec votre nom et le nom du travail, puis déposez-le dans Nuage.</p>
+            <p><a class="btn-submit" href="{{ casier.lien_depot }}" target="_blank" rel="noopener noreferrer">Ouvrir mon casier Nuage</a></p>
+            <p>2. Revenez ici pour déclarer votre dépôt. La plateforme ne peut pas vérifier automatiquement si le fichier a été transmis.</p>
+            <form method="post">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label class="form-label" for="nom-fichier">Nom du fichier déposé *</label>
+                    <input class="form-control" id="nom-fichier" name="nom_fichier_nuage" maxlength="255" value="{{ request.POST.nom_fichier_nuage|default:'' }}" required>
+                </div>
+                <div class="form-group">
+                    <label><input type="checkbox" name="confirme_depot" value="oui" required> Je confirme avoir déposé ce fichier dans Nuage.</label>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="commentaire-nuage">Commentaire (optionnel)</label>
+                    <textarea id="commentaire-nuage" name="commentaire" class="form-control">{{ request.POST.commentaire|default:'' }}</textarea>
+                </div>
+                <button type="submit" class="btn-submit">Déclarer mon dépôt</button>
+            </form>
+            {% else %}
+            <p>Le casier Nuage est indisponible ou a été remplacé. Contactez votre professeur.</p>
+            {% endif %}
+        {% else %}
         <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
             <div class="form-group">
@@ -189,6 +218,7 @@
                 Envoyer mon travail
             </button>
         </form>
+        {% endif %}
     </div>
     {% endif %}
 </div>

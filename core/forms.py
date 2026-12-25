@@ -1,7 +1,9 @@
 from django import forms
 from django.core.validators import URLValidator
 from django.utils import timezone
-from .models import ProfilUtilisateur, Theme, PFMP, Portfolio, DossierLISAC, LienLISAC, LienArchiveNuage  # <-- J'ai ajouté PFMP ici
+from urllib.parse import urlsplit
+import re
+from .models import ProfilUtilisateur, Theme, PFMP, Portfolio, DossierLISAC, LienLISAC, LienArchiveNuage, CasierNuage  # <-- J'ai ajouté PFMP ici
 
 
 class PortfolioLienForm(forms.ModelForm):
@@ -44,6 +46,28 @@ class PortfolioLienForm(forms.ModelForm):
                 cleaned_data['date_creation_lien'] = None
         elif not date_creation and not self.initial.get('lien_externe'):
             cleaned_data['date_creation_lien'] = timezone.localdate()
+        return cleaned_data
+
+
+class CasierNuageForm(forms.ModelForm):
+    class Meta:
+        model = CasierNuage
+        fields = ['lien_depot', 'lien_dossier']
+        widgets = {
+            'lien_depot': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://nuage...'}),
+            'lien_dossier': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://nuage...'}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        for field in ('lien_depot', 'lien_dossier'):
+            value = cleaned_data.get(field)
+            if value:
+                url = urlsplit(value)
+                hostname = url.hostname or ''
+                if (url.scheme != 'https' or not re.fullmatch(r'nuage\d*\.apps\.education\.fr', hostname)
+                        or url.netloc.lower() not in (hostname, f'{hostname}:443')):
+                    self.add_error(field, 'Indiquez une adresse HTTPS Nuage Apps Éducation valide.')
         return cleaned_data
 
 

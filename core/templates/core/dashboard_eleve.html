@@ -631,7 +631,7 @@
                     <polyline points="17 8 12 3 7 8"></polyline>
                     <line x1="12" y1="3" x2="12" y2="15"></line>
                 </svg>
-                <h2>Mes rendus</h2>
+                <h2>Mes rendus et déclarations</h2>
                 <span class="card-count" style="color:#d94f4f;">{{ mes_rendus|length|default:0 }}</span>
             </div>
 
@@ -640,6 +640,7 @@
                 {% for rendu in mes_rendus|slice:":5" %}
                 <div class="travail-item rendu">
                     <h4>{{ rendu.travail.titre }}</h4>
+                    {% if rendu.travail.depot_nuage %}<p>Dépôt Nuage déclaré, non vérifié automatiquement.</p>{% endif %}
                     <div class="travail-meta">
                         <span class="travail-date" style="background:#d4edda;color:#155724;">
                             <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">

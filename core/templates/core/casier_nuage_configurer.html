@@ -1,0 +1,63 @@
+{% extends 'core/base.html' %}
+{% block title %}Casier Nuage – {{ classe.nom }}{% endblock %}
+{% block content %}
+<style>
+    .casier-page { max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+    .casier-retour, .casier-submit { display: inline-block; padding: .65rem 1.2rem; background: white; color: #2ab090; border: 2px solid #2ab090; border-radius: 8px; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .casier-retour:hover, .casier-submit:hover { background: #2ab090; color: white; }
+    .casier-card { margin-top: 1.5rem; padding: 2rem; background: white; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,.08); }
+    .casier-card input { display: block; width: 100%; padding: .7rem; margin: .4rem 0 1rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; }
+    .casier-card label { font-weight: 600; }
+    .casier-card .errorlist { color: #b91c1c; }
+    .casier-guide { margin: 1.5rem 0; padding: 1.25rem 1.5rem; background: #f0fdf9; border-left: 4px solid #2ab090; border-radius: 8px; line-height: 1.55; }
+    .casier-guide h2 { margin: 0 0 .75rem; color: #177d68; font-size: 1.15rem; }
+    .casier-guide ol { padding-left: 1.4rem; margin-bottom: 0; }
+    .casier-guide li + li { margin-top: .65rem; }
+    .casier-attention { padding: 1rem; background: #fffbeb; border-left: 4px solid #f59e0b; border-radius: 8px; }
+</style>
+<div class="casier-page">
+    <a class="casier-retour" href="{% url 'core:travaux_par_classe' %}">← Retour aux travaux</a>
+    <div class="casier-card">
+        <h1>Casier Nuage – {{ classe.nom }}</h1>
+        <p>Configurez une seule fois votre casier pour cette classe : vous pourrez ensuite le réutiliser pour plusieurs travaux.</p>
+
+        <section class="casier-guide">
+            <h2>1. Créer le casier dans Nuage</h2>
+            <ol>
+                <li>Connectez-vous au <a href="https://portail.apps.education.fr/" target="_blank" rel="noopener noreferrer">portail Apps Éducation</a>, puis ouvrez <strong>Nuage</strong>.</li>
+                <li>Créez ou ouvrez le dossier qui recevra les travaux de la classe, par exemple « Travaux {{ classe.nom }} ».</li>
+                <li>Dans ce dossier, cliquez sur <strong>+ Nouveau</strong>, puis sur <strong>Demande de fichier</strong>. Donnez un sujet à la demande et vérifiez le dossier de destination avant de la créer.</li>
+                <li>Copiez le <strong>lien de partage de la demande de fichier</strong> proposé par Nuage. Collez-le dans le champ « Lien de demande de fichier Nuage » ci-dessous.</li>
+                <li>Facultatif : ouvrez votre dossier dans Nuage, copiez son adresse depuis la barre du navigateur et collez-la dans « Lien du dossier Nuage pour le professeur ». Ce raccourci reste réservé à votre compte sur la plateforme ; l'accès au dossier dépend de vos droits Nuage.</li>
+                <li>Cliquez sur <strong>Enregistrer le casier</strong>.</li>
+            </ol>
+        </section>
+
+        <section class="casier-guide">
+            <h2>2. Utiliser le casier pour les travaux</h2>
+            <ol>
+                <li>Lors de la création d'un travail pour cette classe, choisissez le mode de remise <strong>Casier Nuage</strong>. Le même lien est réutilisé : inutile de créer une nouvelle demande pour chaque travail.</li>
+                <li>L'élève ouvre le lien de dépôt, nomme son fichier avec son nom et celui du travail, puis l'envoie dans Nuage. Il revient ensuite sur la plateforme pour déclarer son dépôt.</li>
+                <li>Dans <strong>Travaux à corriger</strong>, ouvrez votre dossier Nuage, vérifiez le fichier déclaré, puis enregistrez votre correction sur la plateforme.</li>
+            </ol>
+            <p>La plateforme ne vérifie pas automatiquement que le fichier a bien été déposé : la confirmation de l'élève est une déclaration.</p>
+        </section>
+
+        <div class="casier-attention">
+            <p><strong>Confidentialité :</strong> utilisez une demande de fichier, et non un lien de partage donnant accès à la liste des fichiers. Le lien de dépôt est accessible aux élèves concernés et à toute personne à qui il serait transmis. Vérifiez les paramètres de partage dans Nuage et, si vous définissez un mot de passe, transmettez-le aux élèves par un canal séparé.</p>
+            <p><strong>Durée du lien :</strong> si le lien expire, les élèves ne pourront plus déposer de fichiers. Si vous remplacez le lien de dépôt enregistré ici, les anciens travaux utilisant ce lien ne pourront plus recevoir de nouvelles déclarations. Conservez l'accès à leur ancien dossier dans Nuage.</p>
+        </div>
+        <h2>Enregistrer les liens</h2>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            {% for field in form %}
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {{ field.errors }}
+            {% endfor %}
+            <button type="submit" class="casier-submit">Enregistrer le casier</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

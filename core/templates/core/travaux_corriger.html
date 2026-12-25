@@ -264,7 +264,7 @@
                                 <line x1="8" y1="2" x2="8" y2="6"/>
                                 <line x1="3" y1="10" x2="21" y2="10"/>
                             </svg>
-                            Rendu le {{ rendu.date_rendu|date:"d/m/Y à H:i" }}
+                            {% if rendu.travail.depot_nuage %}Dépôt déclaré, non vérifié automatiquement : {{ rendu.nom_fichier_nuage }}{% else %}Rendu{% endif %} le {{ rendu.date_rendu|date:"d/m/Y à H:i" }}
                         </div>
                     </div>
                     {% if rendu.commentaire %}
@@ -281,6 +281,14 @@
                             </svg>
                             Voir
                         </a>
+                    {% elif rendu.travail.depot_nuage %}
+                        {% if rendu.casier_nuage.lien_dossier %}
+                        <a href="{{ rendu.casier_nuage.lien_dossier }}" class="btn-action btn-voir" target="_blank" rel="noopener noreferrer">Ouvrir Nuage</a>
+                        {% elif not rendu.casier_nuage %}
+                        <span>Casier remplacé ou supprimé : retrouvez l'ancien dossier dans Nuage.</span>
+                        {% else %}
+                        <span>Vérifiez le dossier dans Nuage.</span>
+                        {% endif %}
                     {% else %}
                         <span class="btn-action btn-disabled">
                             <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

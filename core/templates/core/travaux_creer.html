@@ -393,6 +393,7 @@
                                 <p><strong>{{ classe.nb_eleves }}</strong> élève{{ classe.eleves.count|pluralize }}</p>
                             </div>
                         </div>
+                        <a href="{% url 'core:casier_nuage_configurer' classe.id %}" class="btn-creer">Configurer mon casier Nuage</a>
                         <a href="{% url 'core:travail_create' classe.id %}" class="btn-creer">
                             <svg viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
                                 <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -445,6 +446,7 @@
                                 <p><strong>{{ classe.nb_eleves }}</strong> élève{{ classe.eleves.count|pluralize }}</p>
                             </div>
                         </div>
+                        <a href="{% url 'core:casier_nuage_configurer' classe.id %}" class="btn-creer">Configurer mon casier Nuage</a>
                         <a href="{% url 'core:travail_create' classe.id %}" class="btn-creer">
                             <svg viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
                                 <line x1="12" y1="5" x2="12" y2="19"></line>

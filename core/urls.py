@@ -172,6 +172,7 @@ urlpatterns = [
     path('travaux/classes/',                      views.travaux_par_classe, name='travaux_par_classe'),       # ✅ sans classe_id — utilisé par le dashboard
     path('travaux/par-classe/<int:classe_id>/',   views.travaux_par_classe, name='travaux_par_classe_id'),    # avec classe_id — utilisé dans les listes
     path('travaux/creer-nouveau/<int:classe_id>/', views.travail_create,    name='travail_create'),
+    path('travaux/casier/<int:classe_id>/',      views.casier_nuage_configurer, name='casier_nuage_configurer'),
     path('travaux/<int:pk>/',                     views.travail_detail,     name='travail_detail'),
     path('travaux/<int:pk>/supprimer/',           views.travail_delete,     name='travail_delete'),
 

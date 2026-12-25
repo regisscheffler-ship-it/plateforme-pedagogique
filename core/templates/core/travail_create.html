@@ -139,17 +139,25 @@
             <div>
                 <div class="form-group">
                     <label class="form-label">Titre du devoir <span class="required">*</span></label>
-                    <input type="text" name="titre" class="form-control" placeholder="Ex: Devoir sur les fondations" required>
+                    <input type="text" name="titre" class="form-control" placeholder="Ex: Devoir sur les fondations" value="{{ request.POST.titre|default:'' }}" maxlength="200" required>
                 </div>
 
                 <div class="form-group">
                     <label class="form-label">Date limite de rendu <span class="required">*</span></label>
-                    <input type="datetime-local" name="date_limite" class="form-control" required>
+                    <input type="datetime-local" name="date_limite" class="form-control" value="{{ request.POST.date_limite|default:'' }}" required>
                 </div>
             </div>
 
             <!-- COLONNE DROITE -->
             <div>
+                <div class="form-group">
+                    <label class="form-label" for="mode-remise">Mode de remise</label>
+                    <select name="mode_remise" id="mode-remise" class="form-control">
+                        <option value="plateforme" {% if request.POST.mode_remise == 'plateforme' or not casier and not request.POST.mode_remise %}selected{% endif %}>Fichier sur la plateforme</option>
+                        <option value="nuage" {% if request.POST.mode_remise == 'nuage' or casier and not request.POST.mode_remise %}selected{% endif %}>Casier Nuage de cette classe</option>
+                    </select>
+                    <small><a href="{% url 'core:casier_nuage_configurer' classe.id %}">Configurer mon casier Nuage</a>{% if not casier %} avant de choisir Nuage.{% endif %}</small>
+                </div>
                 <div class="form-group">
                     <label class="form-label">Fichier de consigne / Sujet (Optionnel)</label>
                     <input type="file" name="fichier_consigne" class="form-control" style="padding: 0.65rem;">
@@ -164,7 +172,7 @@
             <div class="full-width">
                 <div class="form-group">
                     <label class="form-label">Description / Consignes détaillées</label>
-                    <textarea name="description" class="form-control" placeholder="Expliquez ici ce que les élèves doivent faire..."></textarea>
+                    <textarea name="description" class="form-control" placeholder="Expliquez ici ce que les élèves doivent faire...">{{ request.POST.description|default:'' }}</textarea>
                 </div>
             </div>
 

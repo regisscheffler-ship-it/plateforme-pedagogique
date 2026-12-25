@@ -145,7 +145,14 @@
             "{{ rendu.commentaire }}"
         </div>
         {% endif %}
-        {% if rendu.fichier_rendu %}
+        {% if rendu.travail.depot_nuage %}
+        <p>Dépôt déclaré, non vérifié automatiquement : <strong>{{ rendu.nom_fichier_nuage }}</strong>. Vérifiez le fichier dans Nuage avant de corriger.</p>
+        {% if casier.lien_dossier %}
+        <a href="{{ casier.lien_dossier }}" target="_blank" rel="noopener noreferrer" class="btn-dl">Ouvrir mon dossier Nuage</a>
+        {% elif not casier %}
+        <p>Le casier a été remplacé ou supprimé : retrouvez l'ancien dossier dans Nuage.</p>
+        {% endif %}
+        {% elif rendu.fichier_rendu %}
         <a href="{{ rendu.fichier_rendu.url }}" target="_blank" class="btn-dl">
             <svg viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
