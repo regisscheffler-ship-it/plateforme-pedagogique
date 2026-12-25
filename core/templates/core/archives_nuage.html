@@ -1,0 +1,62 @@
+{% extends 'core/archives_nuage_base.html' %}
+{% block nuage_content %}
+<a class="nuage-button" href="{% url 'core:dashboard_professeur' %}">← Retour au tableau de bord</a>
+<section class="nuage-panel">
+    <h1>Archives Nuage</h1>
+    <p>Les liens sont partagés entre les professeurs et les administrateurs. Les documents restent dans Nuage : vérifiez leurs droits de partage sur ce service.</p>
+    <p>Conservation à partir du 13 juillet de l'année de promotion : 5 ans pour Sécurité, 1 an pour les autres catégories. Une alerte apparaît 30 jours avant l'échéance, sans suppression automatique.</p>
+    <form method="post" class="nuage-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="nuage-button primary" type="submit">Ajouter le lien</button>
+    </form>
+</section>
+<section class="nuage-panel">
+    <h2>Documents et dossiers Nuage</h2>
+    <div class="nuage-grid">
+        {% for categorie in categories %}
+        <div class="nuage-category">
+            <h3>{{ categorie.nom }}</h3>
+            {% for lien in categorie.liens %}
+            <div class="nuage-item">
+                <strong>{{ lien.titre }}</strong>
+                {% if lien.annee_promotion %}
+                <p>Promotion {{ lien.annee_promotion }} · Échéance : {{ lien.echeance_conservation|date:"d/m/Y" }}</p>
+                {% with jours=lien.alerte_conservation %}
+                {% if jours != None %}
+                <div class="nuage-alert" role="status">
+                    {% if jours > 0 %}
+                    Échéance de conservation dans {{ jours }} jour{{ jours|pluralize }}.
+                    {% elif jours == 0 %}
+                    Échéance de conservation aujourd'hui.
+                    {% else %}
+                    Échéance de conservation dépassée.
+                    {% endif %}
+                </div>
+                {% endif %}
+                {% endwith %}
+                {% else %}
+                <div class="nuage-alert" role="status">Année de promotion à renseigner pour calculer l'échéance.</div>
+                {% endif %}
+                <div class="nuage-actions">
+                    <a class="nuage-button primary" href="{{ lien.url }}" target="_blank" rel="noopener noreferrer">Ouvrir dans Nuage</a>
+                    <a class="nuage-button" href="{% url 'core:archive_nuage_modifier' lien.pk %}">Modifier</a>
+                    <form method="post" action="{% url 'core:archive_nuage_supprimer' lien.pk %}" onsubmit="return confirm('Supprimer ce lien du site ? Les documents Nuage ne seront pas supprimés.');">
+                        {% csrf_token %}
+                        <button class="nuage-button danger" type="submit">Supprimer</button>
+                    </form>
+                </div>
+            </div>
+            {% empty %}
+            <p>Aucun lien pour le moment.</p>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+</section>
+<section class="nuage-panel">
+    <h2>Archives internes de la plateforme</h2>
+    <p>Retrouvez séparément les évaluations et QCM archivés depuis le site.</p>
+    <a class="nuage-button" href="{% url 'core:archives_internes' %}">Consulter les archives internes</a>
+</section>
+{% endblock %}

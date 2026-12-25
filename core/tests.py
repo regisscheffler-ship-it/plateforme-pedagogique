@@ -7,12 +7,175 @@ from django.urls import reverse
 from django.contrib.auth.models import User
 from datetime import date, datetime, timedelta
 from django.utils import timezone
-from core.models import ProfilUtilisateur, Classe, Niveau, Referentiel, FicheContrat, FicheEvaluation, Archive, MessageEleve, DiplomeEleve, PFMP, SuiviPFMP, ConnexionEleve, QCM, QuestionQCM, SessionQCM, Theme, Dossier, Fichier, FicheRevision, Portfolio, FichePortfolio, DossierLISAC, LienLISAC
+from core.models import ProfilUtilisateur, Classe, Niveau, Referentiel, FicheContrat, FicheEvaluation, Archive, LienArchiveNuage, MessageEleve, DiplomeEleve, PFMP, SuiviPFMP, ConnexionEleve, QCM, QuestionQCM, SessionQCM, Theme, Dossier, Fichier, FicheRevision, Portfolio, FichePortfolio, DossierLISAC, LienLISAC
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from core.storage import AutoMediaCloudinaryStorage, RESOURCE_TYPES
+
+
+class TestArchivesNuage(TestCase):
+    def setUp(self):
+        self.prof = User.objects.create_user(username='prof_archives_nuage')
+        ProfilUtilisateur.objects.create(user=self.prof, type_utilisateur='professeur', compte_approuve=True)
+        self.collegue = User.objects.create_user(username='collegue_archives_nuage')
+        ProfilUtilisateur.objects.create(user=self.collegue, type_utilisateur='professeur', compte_approuve=True)
+        self.eleve = User.objects.create_user(username='eleve_archives_nuage')
+        ProfilUtilisateur.objects.create(user=self.eleve, type_utilisateur='eleve', compte_approuve=True)
+
+    def test_liens_partages_creation_modification_et_suppression(self):
+        self.client.force_login(self.prof)
+        index = reverse('core:archives')
+        for categorie in ('evaluations', 'ccf', 'administratif', 'securite'):
+            response = self.client.post(index, {
+                'titre': f'Dossier {categorie}', 'categorie': categorie,
+                'url': f'https://nuage.example/{categorie}',
+                'annee_promotion': '2026',
+            })
+            self.assertRedirects(response, index)
+        self.client.force_login(self.collegue)
+        page = self.client.get(index)
+        for nom in ('Évaluations', 'CCF', 'Administratif', 'Sécurité'):
+            self.assertContains(page, f'<h3>{nom}</h3>')
+        self.assertContains(page, 'https://nuage.example/ccf')
+        lien = LienArchiveNuage.objects.get(categorie='ccf')
+        modifier = reverse('core:archive_nuage_modifier', args=[lien.pk])
+        self.assertContains(self.client.get(modifier), 'Retour aux archives')
+        response = self.client.post(modifier, {
+            'titre': 'CCF modifié', 'categorie': 'administratif', 'url': 'https://nuage.example/nouveau',
+            'annee_promotion': '2026',
+        })
+        self.assertRedirects(response, index)
+        lien.refresh_from_db()
+        self.assertEqual((lien.titre, lien.categorie, lien.url), (
+            'CCF modifié', 'administratif', 'https://nuage.example/nouveau',
+        ))
+        supprimer = reverse('core:archive_nuage_supprimer', args=[lien.pk])
+        self.assertEqual(self.client.get(supprimer).status_code, 405)
+        self.assertRedirects(self.client.post(supprimer), index)
+        self.assertFalse(LienArchiveNuage.objects.filter(pk=lien.pk).exists())
+        self.assertEqual(LienArchiveNuage.objects.count(), 3)
+
+    def test_formulaire_refuse_url_et_categorie_invalides(self):
+        self.client.force_login(self.prof)
+        for categorie, url in (
+            ('ccf', 'javascript:alert(1)'), ('ccf', 'ftp://example.com'),
+            ('autre', 'https://example.com'),
+        ):
+            with self.subTest(categorie=categorie, url=url):
+                response = self.client.post(reverse('core:archives'), {
+                    'titre': 'Test', 'categorie': categorie, 'url': url,
+                    'annee_promotion': '2026',
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context['form'].errors)
+        for annee in ('', '1899', '9995'):
+            response = self.client.post(reverse('core:archives'), {
+                'titre': 'Test', 'categorie': 'ccf', 'url': 'https://example.com',
+                'annee_promotion': annee,
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('annee_promotion', response.context['form'].errors)
+        self.assertFalse(LienArchiveNuage.objects.exists())
+
+    def test_echeances_et_alertes_selon_promotion_et_categorie(self):
+        for categorie in ('evaluations', 'ccf', 'administratif', 'securite'):
+            with self.subTest(categorie=categorie):
+                lien = LienArchiveNuage(
+                    titre='Test', categorie=categorie, url='https://example.com', annee_promotion=2026,
+                )
+                echeance = date(2031 if categorie == 'securite' else 2027, 7, 13)
+                self.assertEqual(lien.echeance_conservation, echeance)
+                for ecart, attendu in ((31, None), (30, 30), (1, 1), (0, 0), (-1, -1)):
+                    with patch('core.models.timezone.localdate', return_value=echeance - timedelta(days=ecart)):
+                        self.assertEqual(lien.alerte_conservation, attendu)
+
+    def test_affichage_alertes_et_ancien_lien_sans_promotion(self):
+        lien = LienArchiveNuage.objects.create(
+            titre='Sécurité', categorie='securite', url='https://example.com/1', annee_promotion=2026,
+        )
+        ancien = LienArchiveNuage.objects.create(
+            titre='Ancien', categorie='ccf', url='https://example.com/2',
+        )
+        self.client.force_login(self.prof)
+        url = reverse('core:archives')
+        with patch('core.models.timezone.localdate', return_value=date(2031, 6, 13)):
+            page = self.client.get(url)
+            self.assertContains(page, '13/07/2031')
+            self.assertContains(page, 'Échéance de conservation dans 30 jours.')
+            self.assertContains(page, 'Année de promotion à renseigner')
+        with patch('core.models.timezone.localdate', return_value=date(2031, 7, 13)):
+            self.assertContains(self.client.get(url), "Échéance de conservation aujourd'hui.")
+        with patch('core.models.timezone.localdate', return_value=date(2031, 7, 14)):
+            self.assertContains(self.client.get(url), 'Échéance de conservation dépassée.')
+        self.assertTrue(LienArchiveNuage.objects.filter(pk=lien.pk).exists())
+        self.assertTrue(LienArchiveNuage.objects.filter(pk=ancien.pk).exists())
+
+    def test_archives_internes_reste_accessibles_et_separees(self):
+        archive = Archive.objects.create(
+            titre='QCM archivé', categorie='evaluations', annee_scolaire='2025-2026', createur=self.prof,
+        )
+        self.client.force_login(self.prof)
+        self.assertContains(self.client.get(reverse('core:archives')), reverse('core:archives_internes'))
+        page = self.client.get(reverse('core:archives_internes'))
+        self.assertContains(page, 'QCM archivé')
+        self.assertContains(page, reverse('core:archive_detail', args=[archive.pk]))
+        detail = self.client.get(reverse('core:archive_detail', args=[archive.pk]))
+        self.assertContains(detail, reverse('core:archives_internes'))
+        supprimer = reverse('core:supprimer_archive', args=[archive.pk])
+        self.assertEqual(self.client.get(supprimer).status_code, 405)
+        self.assertTrue(Archive.objects.filter(pk=archive.pk).exists())
+
+    def test_archivage_evaluation_et_qcm_reste_consultable(self):
+        niveau = Niveau.objects.create(nom='CAP')
+        classe = Classe.objects.create(nom='CAP archives', niveau=niveau)
+        referentiel = Referentiel.objects.create(nom='Référentiel archives')
+        fiche = FicheContrat.objects.create(
+            titre_tp='TP à archiver', referentiel=referentiel, classe=classe, createur=self.prof,
+        )
+        qcm = QCM.objects.create(
+            titre='QCM à archiver', createur=self.prof, date_limite=timezone.now() + timedelta(days=1),
+        )
+        self.client.force_login(self.prof)
+        self.client.post(reverse('core:fiche_contrat_archiver', args=[fiche.pk]))
+        self.client.post(reverse('core:qcm_archiver', args=[qcm.pk]))
+        fiche.refresh_from_db()
+        qcm.refresh_from_db()
+        self.assertFalse(fiche.actif)
+        self.assertFalse(qcm.actif)
+        page = self.client.get(reverse('core:archives_internes'))
+        self.assertContains(page, 'TP à archiver')
+        self.assertContains(page, 'QCM à archiver')
+
+    def test_administrateur_accede_aux_liens(self):
+        admin = User.objects.create_superuser(username='admin_archives_nuage', password='test')
+        self.client.force_login(admin)
+        self.assertEqual(self.client.get(reverse('core:archives')).status_code, 200)
+
+    def test_acces_reserve_aux_professeurs(self):
+        lien = LienArchiveNuage.objects.create(titre='Privé', categorie='ccf', url='https://example.com')
+        archive = Archive.objects.create(titre='Interne', annee_scolaire='2025-2026', createur=self.prof)
+        urls = [
+            reverse('core:archives'), reverse('core:archives_internes'),
+            reverse('core:archive_nuage_modifier', args=[lien.pk]),
+            reverse('core:archive_nuage_supprimer', args=[lien.pk]),
+            reverse('core:archive_detail', args=[archive.pk]),
+            reverse('core:supprimer_archive', args=[archive.pk]),
+            reverse('core:archives_export'), reverse('core:archives_export_avance'),
+            reverse('core:export_annuel_complet'),
+        ]
+        for user in (None, self.eleve):
+            if user:
+                self.client.force_login(user)
+            else:
+                self.client.logout()
+            for url in urls:
+                with self.subTest(user=user, url=url):
+                    self.assertEqual(self.client.get(url).status_code, 302)
+                    self.assertEqual(self.client.post(url, {}).status_code, 302)
+        self.assertTrue(LienArchiveNuage.objects.filter(pk=lien.pk).exists())
+        self.assertTrue(Archive.objects.filter(pk=archive.pk).exists())
 
 
 class TestLISAC(TestCase):

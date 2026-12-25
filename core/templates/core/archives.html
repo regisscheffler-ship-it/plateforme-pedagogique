@@ -118,7 +118,7 @@
         padding: 5px 12px; border-radius: 8px;
         text-decoration: none; font-size: 0.78rem; font-weight: 600;
         white-space: nowrap; border: 2px solid currentColor;
-        transition: all 0.2s; background: white;
+        transition: all 0.2s; background: white; cursor: pointer;
     }
     .btn-consult { color: #3b82f6; }
     .btn-consult:hover { background: #3b82f6; color: white; }
@@ -145,7 +145,7 @@
 <div class="page-container" style="max-width: 1600px;width:100%;margin:0 auto;padding:2rem;">
 
     <!-- Bouton retour -->
-    <a href="{% url 'core:dashboard_professeur' %}" class="btn-retour">
+    <a href="{% url 'core:archives' %}" class="btn-retour">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
             <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8z"/>
         </svg>
@@ -160,8 +160,8 @@
             </svg>
         </div>
         <div>
-            <h1>Archives</h1>
-            <p>Retrouvez tous les documents et évaluations archivées</p>
+            <h1>Archives internes</h1>
+            <p>Retrouvez les évaluations et QCM archivés depuis la plateforme.</p>
         </div>
     </div>
 
@@ -180,7 +180,7 @@
             </div>
         </div>
         <div style="flex:0 0 160px;text-align:right;">
-            <a href="{% url 'core:dashboard_professeur' %}" class="btn-retour"> 
+            <a href="{% url 'core:archives' %}" class="btn-retour">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8z"/>
                 </svg>
@@ -207,61 +207,6 @@
             <div class="stat-value">{{ stats.administratif }}</div>
             <div class="stat-label">Administratif</div>
         </div>
-    </div>
-
-    <!-- Formulaire d'ajout -->
-    <div class="form-card">
-        <h2>
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
-                <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z"/>
-            </svg>
-            Ajouter un document
-        </h2>
-        <form method="post" enctype="multipart/form-data">
-            {% csrf_token %}
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="titre">Titre *</label>
-                    <input type="text" name="titre" id="titre" required class="form-control">
-                </div>
-                <div>
-                    <label class="form-label" for="description">Description</label>
-                    <textarea name="description" id="description" rows="3" class="form-control"></textarea>
-                </div>
-                <div class="form-row-2">
-                    <div>
-                        <label class="form-label" for="categorie">Catégorie</label>
-                        <select name="categorie" id="categorie" required class="form-control">
-                            <option value="evaluations">Évaluations</option>
-                            <option value="examens">Examens</option>
-                            <option value="administratif">Documents administratifs</option>
-                            <option value="ressources">Ressources pédagogiques</option>
-                            <option value="autre">Autre</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label" for="annee_scolaire">Année scolaire</label>
-                        <input type="text" name="annee_scolaire" id="annee_scolaire"
-                               placeholder="2024-2025" value="2024-2025" class="form-control">
-                    </div>
-                </div>
-                <div>
-                    <label class="form-label" for="fichier">
-                        Fichier
-                        <span style="color:#94a3b8;font-weight:400;font-size:0.82rem;">(optionnel)</span>
-                    </label>
-                    <input type="file" name="fichier" id="fichier" class="form-control">
-                </div>
-                <div>
-                    <button type="submit" class="btn-submit">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                            <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/>
-                        </svg>
-                        Ajouter aux archives
-                    </button>
-                </div>
-            </div>
-        </form>
     </div>
 
     <!-- ── Liste des archives par catégorie ── -->
@@ -353,14 +298,16 @@
                             Voir détail
                         </a>
                     {% endif %}
-                    <a href="{% url 'core:supprimer_archive' archive.id %}"
-                       onclick="return confirm('Supprimer définitivement cette archive ?')"
-                       class="btn-action btn-del">
+                    <form method="post" action="{% url 'core:supprimer_archive' archive.id %}"
+                          onsubmit="return confirm('Supprimer définitivement cette archive ?')">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-action btn-del" aria-label="Supprimer l'archive {{ archive.titre }}">
                         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16">
                             <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
                             <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
                         </svg>
-                    </a>
+                        </button>
+                    </form>
                 </div>
 
             </div>
@@ -375,8 +322,7 @@
             </svg>
             <p style="font-size:1rem;font-weight:600;color:#64748b;margin:0 0 6px;">Aucun document archivé pour le moment</p>
             <p style="font-size:0.85rem;color:#94a3b8;margin:0;">
-                Utilisez le formulaire ci-dessus pour ajouter des documents manuellement,<br>
-                ou archivez une évaluation depuis la page d'impression.
+                Archivez une évaluation ou un QCM depuis sa page de gestion.
             </p>
         </div>
     {% endif %}

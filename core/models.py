@@ -2,8 +2,10 @@
 
 import base64
 import os
+from datetime import date
 
 from django.core.files.base import ContentFile
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -499,6 +501,47 @@ class ReponseProf(models.Model):
 # =====================================================
 # ARCHIVE
 # =====================================================
+class LienArchiveNuage(models.Model):
+    CATEGORIES = [
+        ('evaluations', 'Évaluations'),
+        ('ccf', 'CCF'),
+        ('administratif', 'Administratif'),
+        ('securite', 'Sécurité'),
+    ]
+
+    titre = models.CharField(max_length=200)
+    url = models.URLField(max_length=2048, verbose_name='Lien Nuage')
+    categorie = models.CharField(max_length=20, choices=CATEGORIES, verbose_name='Catégorie')
+    annee_promotion = models.PositiveSmallIntegerField(
+        'Année de promotion', null=True, blank=True,
+        validators=[MinValueValidator(1900), MaxValueValidator(9994)],
+        help_text="L'échéance est calculée à partir du 13 juillet de cette année.",
+    )
+
+    class Meta:
+        ordering = ['titre', 'pk']
+        verbose_name = 'Lien d’archive Nuage'
+        verbose_name_plural = 'Liens d’archives Nuage'
+
+    def __str__(self):
+        return self.titre
+
+    @property
+    def echeance_conservation(self):
+        if self.annee_promotion is None:
+            return None
+        duree = 5 if self.categorie == 'securite' else 1
+        return date(self.annee_promotion + duree, 7, 13)
+
+    @property
+    def alerte_conservation(self):
+        echeance = self.echeance_conservation
+        if echeance is None:
+            return None
+        jours_restants = (echeance - timezone.localdate()).days
+        return jours_restants if jours_restants <= 30 else None
+
+
 class Archive(models.Model):
     CATEGORIE_CHOICES = [
         ('evaluations', 'Evaluations'),

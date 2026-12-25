@@ -205,6 +205,9 @@ urlpatterns = [
     # ARCHIVES & STATS
     # ═══════════════════════════════════════
     path('archives/',                    views.archives,          name='archives'),
+    path('archives/internes/',           views.archives_internes, name='archives_internes'),
+    path('archives/nuage/<int:pk>/modifier/', views.archive_nuage_modifier, name='archive_nuage_modifier'),
+    path('archives/nuage/<int:pk>/supprimer/', views.archive_nuage_supprimer, name='archive_nuage_supprimer'),
     path('archives/export/',             views.archives_export,   name='archives_export'),
     path('archives/export-complet/',     views.export_annuel_complet,  name='export_annuel_complet'),  # ← NOUVEAU
     path('archives/export-avance/',      views.archives_export_avance, name='archives_export_avance'),

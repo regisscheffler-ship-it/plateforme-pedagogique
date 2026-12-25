@@ -1,7 +1,7 @@
 from django import forms
 from django.core.validators import URLValidator
 from django.utils import timezone
-from .models import ProfilUtilisateur, Theme, PFMP, Portfolio, DossierLISAC, LienLISAC  # <-- J'ai ajouté PFMP ici
+from .models import ProfilUtilisateur, Theme, PFMP, Portfolio, DossierLISAC, LienLISAC, LienArchiveNuage  # <-- J'ai ajouté PFMP ici
 
 
 class PortfolioLienForm(forms.ModelForm):
@@ -45,6 +45,28 @@ class PortfolioLienForm(forms.ModelForm):
         elif not date_creation and not self.initial.get('lien_externe'):
             cleaned_data['date_creation_lien'] = timezone.localdate()
         return cleaned_data
+
+
+class LienArchiveNuageForm(forms.ModelForm):
+    url = forms.URLField(
+        label='Lien Nuage',
+        max_length=2048,
+        validators=[URLValidator(schemes=['http', 'https'])],
+        widget=forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://...'}),
+    )
+
+    class Meta:
+        model = LienArchiveNuage
+        fields = ['titre', 'categorie', 'url', 'annee_promotion']
+        widgets = {
+            'titre': forms.TextInput(attrs={'class': 'form-control'}),
+            'categorie': forms.Select(attrs={'class': 'form-control'}),
+            'annee_promotion': forms.NumberInput(attrs={'class': 'form-control', 'placeholder': '2026'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['annee_promotion'].required = True
 
 
 class DossierLISACForm(forms.ModelForm):

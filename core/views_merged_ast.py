@@ -80,7 +80,7 @@ from django.db.models.functions import ExtractYear, TruncDate
 from operator import attrgetter
 
 
-from .forms import PFMPForm, PortfolioLienForm, DossierLISACForm, LienLISACForm
+from .forms import PFMPForm, PortfolioLienForm, DossierLISACForm, LienLISACForm, LienArchiveNuageForm
 
 
 import json
@@ -99,7 +99,7 @@ import io
 from .models import (
     ProfilUtilisateur, Niveau, Classe, Theme, Dossier,
     Fichier, TypeRessource, TravailARendre, RenduEleve,
-    Notification, Archive, EtablissementOrigine,
+    Notification, Archive, LienArchiveNuage, EtablissementOrigine,
     Referentiel, BlocCompetence, Competence,
     CompetenceProfessionnelle, SousCompetence,
     CritereEvaluation, IndicateurPerformance, Connaissance,
@@ -1870,22 +1870,45 @@ def modifier_sortie(request, pk):
     })
 
 
+@user_passes_test(est_professeur)
 def archives(request):
-    if request.method == 'POST':
-        titre = request.POST.get('titre')
-        if titre:
-            Archive.objects.create(
-                titre=titre,
-                description=request.POST.get('description', ''),
-                fichier=request.FILES.get('fichier') or None,
-                categorie=request.POST.get('categorie'),
-                annee_scolaire=request.POST.get('annee_scolaire', '2024-2025'),
-                createur=request.user
-            )
-            messages.success(request, '✅ Archive ajoutée !')
-        else:
-            messages.error(request, '❌ Le titre est obligatoire.')
+    form = LienArchiveNuageForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Lien Nuage ajouté.')
         return redirect('core:archives')
+    liens_par_categorie = {code: [] for code, _ in LienArchiveNuage.CATEGORIES}
+    for lien in LienArchiveNuage.objects.all():
+        liens_par_categorie[lien.categorie].append(lien)
+    categories = [
+        {'nom': nom, 'liens': liens_par_categorie[code]}
+        for code, nom in LienArchiveNuage.CATEGORIES
+    ]
+    return render(request, 'core/archives_nuage.html', {'form': form, 'categories': categories})
+
+
+@user_passes_test(est_professeur)
+def archive_nuage_modifier(request, pk):
+    lien = get_object_or_404(LienArchiveNuage, pk=pk)
+    form = LienArchiveNuageForm(request.POST if request.method == 'POST' else None, instance=lien)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Lien Nuage modifié.')
+        return redirect('core:archives')
+    return render(request, 'core/archives_nuage_form.html', {'form': form})
+
+
+@user_passes_test(est_professeur)
+@require_POST
+def archive_nuage_supprimer(request, pk):
+    lien = get_object_or_404(LienArchiveNuage, pk=pk)
+    lien.delete()
+    messages.success(request, 'Lien Nuage supprimé. Les documents dans Nuage ne sont pas modifiés.')
+    return redirect('core:archives')
+
+
+@user_passes_test(est_professeur)
+def archives_internes(request):
     toutes_archives = Archive.objects.filter(actif=True).order_by('-annee_scolaire', '-date_creation')
     LABELS = {
         'evaluations': 'Évaluations', 'examens': 'Examens',
@@ -1918,6 +1941,7 @@ def archives(request):
     })
 
 
+@user_passes_test(est_professeur)
 def archives_export(request):
     """Génère un ZIP téléchargeable contenant les archives filtrées par année scolaire
     et optionnellement par catégorie. Contient uniquement des fichiers PDF et CSV.
@@ -1928,7 +1952,7 @@ def archives_export(request):
     categorie = request.GET.get('categorie') or None
     if not annee:
         messages.error(request, '❌ Indiquez une année scolaire pour l’export.')
-        return redirect('core:archives')
+        return redirect('core:archives_internes')
 
     qs = Archive.objects.filter(actif=True, annee_scolaire=annee)
     if categorie and categorie != 'all':
@@ -1936,13 +1960,13 @@ def archives_export(request):
 
     if not qs.exists():
         messages.warning(request, '⚠️ Aucun document trouvé pour ces critères.')
-        return redirect('core:archives')
+        return redirect('core:archives_internes')
 
     zip_bytes, nb_fichiers, erreurs = generer_zip_archives(annee, categorie)
 
     if nb_fichiers == 0:
         messages.warning(request, '⚠️ Aucun fichier exportable trouvé pour ces critères.')
-        return redirect('core:archives')
+        return redirect('core:archives_internes')
 
     cat_label = f'_{categorie}' if categorie and categorie != 'all' else ''
     filename = f'archives_{annee}{cat_label}.zip'
@@ -1951,6 +1975,8 @@ def archives_export(request):
     return resp
 
 
+@user_passes_test(est_professeur)
+@require_POST
 def supprimer_archive(request, pk):
     # Allow the creator or staff/superuser to delete an archive. If the user is
     # not authorised, show a friendly error instead of raising 404.
@@ -1958,14 +1984,14 @@ def supprimer_archive(request, pk):
     user = request.user
     if not (archive.createur == user or getattr(user, 'is_staff', False) or getattr(user, 'is_superuser', False)):
         messages.error(request, "❌ Vous n'avez pas les droits pour supprimer cette archive.")
-        return redirect('core:archives')
+        return redirect('core:archives_internes')
 
-    # Accept GET and POST (the archives list uses a GET link with JS confirm)
     archive.delete()
     messages.success(request, f'Archive « {archive.titre} » supprimée.')
-    return redirect('core:archives')
+    return redirect('core:archives_internes')
 
 
+@user_passes_test(est_professeur)
 def archive_detail(request, pk):
     archive = get_object_or_404(Archive, id=pk)
     if request.method == 'POST' and request.POST.get('action') == 'change_categorie':
@@ -2041,6 +2067,7 @@ def archive_detail(request, pk):
 
 
 @login_required
+@user_passes_test(est_professeur)
 def archives_export_avance(request):
     """
     Export ZIP avancé avec choix du tri (par classe / élève / catégorie),

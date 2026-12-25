@@ -1,0 +1,12 @@
+{% extends 'core/archives_nuage_base.html' %}
+{% block nuage_content %}
+<a class="nuage-button" href="{% url 'core:archives' %}">← Retour aux archives</a>
+<section class="nuage-panel">
+    <h1>Modifier le lien Nuage</h1>
+    <form method="post" class="nuage-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="nuage-button primary" type="submit">Enregistrer</button>
+    </form>
+</section>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends 'core/base.html' %}
+{% block title %}Archives{% endblock %}
+{% block content %}
+<style>
+    .nuage-page { max-width: 1400px; margin: 0 auto; padding: 2rem; }
+    .nuage-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: 8px 18px; background: white; color: #7a8694; border: 2px solid #7a8694; border-radius: 10px; text-decoration: none; font: inherit; font-weight: 600; cursor: pointer; }
+    .nuage-button:hover { background: #7a8694; color: white; }
+    .nuage-button:focus-visible { outline: 3px solid #334155; outline-offset: 3px; }
+    .nuage-button.primary { background: #7a8694; color: white; }
+    .nuage-button.primary:hover { background: #56616e; }
+    .nuage-button.danger { color: #b91c1c; border-color: #b91c1c; }
+    .nuage-button.danger:hover { background: #b91c1c; color: white; }
+    .nuage-panel { background: white; border-radius: 14px; border-left: 5px solid #7a8694; padding: 1.5rem 2rem; margin-top: 1.5rem; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+    .nuage-panel h1, .nuage-panel h2, .nuage-panel h3 { color: #2c3e50; margin: 0 0 .8rem; }
+    .nuage-panel p { color: #64748b; }
+    .nuage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 1rem; }
+    .nuage-category { border: 1px solid #e2e8f0; border-radius: 10px; padding: 1rem; min-width: 0; }
+    .nuage-item { border-top: 1px solid #e2e8f0; padding: 1rem 0; overflow-wrap: anywhere; }
+    .nuage-alert { color: #92400e; background: #fef3c7; border-radius: 8px; padding: .7rem; margin-top: .75rem; }
+    .nuage-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+    .nuage-actions form { margin: 0; }
+    .nuage-form p { margin: 1rem 0; }
+    .nuage-form label { display: block; color: #2c3e50; font-weight: 600; margin-bottom: .35rem; }
+    .nuage-form input, .nuage-form select { box-sizing: border-box; width: 100%; max-width: 700px; padding: .7rem; border: 1.5px solid #cbd5e1; border-radius: 8px; font: inherit; }
+    .nuage-form .errorlist { color: #b91c1c; padding-left: 1.2rem; }
+    @media (max-width: 600px) { .nuage-page { padding: 1rem; } .nuage-panel { padding: 1.2rem; } }
+</style>
+<div class="nuage-page">
+    {% block nuage_content %}{% endblock %}
+</div>
+{% endblock %}

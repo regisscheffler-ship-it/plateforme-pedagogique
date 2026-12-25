@@ -3,7 +3,9 @@
 {% block content %}
 <style>
     .lisac-page { max-width: 1400px; margin: 0 auto; padding: 2rem; }
-    .lisac-back { color: #a8553d; font-weight: 600; text-decoration: none; }
+    .lisac-back { display: inline-flex; align-items: center; padding: 8px 18px; background: white; color: #a8553d; border: 2px solid #a8553d; border-radius: 10px; font-weight: 600; text-decoration: none; }
+    .lisac-back:hover { background: #a8553d; color: white; }
+    .lisac-back:focus-visible { outline: 3px solid #78350f; outline-offset: 3px; }
     .lisac-panel { background: white; border-radius: 14px; border-left: 5px solid #a8553d; padding: 1.5rem 2rem; margin-top: 1.5rem; box-shadow: 0 4px 16px rgba(0,0,0,.06); }
     .lisac-panel h1, .lisac-panel h2 { color: #2c3e50; margin: 0 0 0.8rem; }
     .lisac-panel p { margin: 0.6rem 0; color: #64748b; }
