@@ -255,6 +255,8 @@
                                 </button>
                             {% elif fichier.type_contenu == 'lien' %}
                                 <a href="{{ fichier.lien_externe }}" target="_blank" class="btn-download">Ouvrir</a>
+                            {% elif fichier.est_html %}
+                                <a href="{% url 'core:fichier_download' fichier.id %}" target="_blank" rel="noopener" class="btn-download">Ouvrir le cours HTML</a>
                             {% elif fichier.fichier %}
                                 <a href="{% url 'core:fichier_download' fichier.id %}" class="btn-download">Télécharger</a>
                             {% endif %}

@@ -377,7 +377,7 @@
                             <polyline points="14 2 14 8 20 8"></polyline>
                         </svg>
                         <span class="type-name">Fichier</span>
-                        <span class="type-desc">PDF, Word, Image...</span>
+                        <span class="type-desc">PDF, HTML, Word, Image...</span>
                     </label>
                 </div>
                 
@@ -432,7 +432,7 @@
                     </div>
                     <div class="current-resource-info">
                         <strong>Fichier actuel :</strong><br>
-                        <a href="{{ fichier.fichier.url }}" target="_blank">{{ fichier.fichier.name }}</a>
+                        <a href="{% if fichier.est_html %}{% url 'core:fichier_download' fichier.id %}{% else %}{{ fichier.fichier.url }}{% endif %}" target="_blank" rel="noopener">{% if fichier.est_html %}Ouvrir le cours HTML{% else %}{{ fichier.fichier.name }}{% endif %}</a>
                     </div>
                 </div>
                 {% endif %}

@@ -9,6 +9,8 @@ from datetime import date, datetime, timedelta
 from django.utils import timezone
 from core.models import ProfilUtilisateur, Classe, Niveau, Referentiel, FicheContrat, FicheEvaluation, Archive, MessageEleve, DiplomeEleve, PFMP, SuiviPFMP, ConnexionEleve, QCM, QuestionQCM, SessionQCM, Theme, Dossier, Fichier, FicheRevision
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from core.storage import AutoMediaCloudinaryStorage, RESOURCE_TYPES
 
@@ -1416,6 +1418,90 @@ class TestProfessorAccountsAndThemeOwners(TestCase):
         cloudinary_url.assert_called_once_with(
             'fichiers/cours.pdf', resource_type='raw', sign_url=True, secure=True,
         )
+
+    def test_depot_et_ouverture_cours_html(self):
+        theme = Theme.objects.create(nom='Thème HTML', createur=self.prof, visible_eleves=True)
+        theme.classes.add(self.classe)
+        dossier = Dossier.objects.create(theme=theme, nom='Cours', visible_eleves=True)
+        dossier.classes.add(self.classe)
+        eleve = User.objects.create_user(username='eleve_html', password='motdepasse')
+        ProfilUtilisateur.objects.create(user=eleve, type_utilisateur='eleve', classe=self.classe)
+        contenu = b'<!doctype html><h1>Cours</h1><script>document.title="Cours";</script>'
+
+        with TemporaryDirectory() as media, override_settings(
+            MEDIA_ROOT=media, USE_CLOUDINARY=False,
+            STORAGES={
+                'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+                'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+            },
+        ):
+            self.client.force_login(self.prof)
+            response = self.client.post(reverse('core:fichier_upload', args=[dossier.pk]), {
+                'nom': 'Cours interactif', 'type_contenu': 'fichier',
+                'fichier': SimpleUploadedFile('Cours.HTML', contenu, content_type='text/html'),
+            })
+            self.assertEqual(response.status_code, 302)
+            fichier = Fichier.objects.get(dossier=dossier, nom='Cours interactif')
+            self.assertTrue(fichier.est_html())
+            self.assertTrue(fichier.fichier.name.endswith('.courshtml'))
+            with fichier.fichier.open('rb') as source:
+                self.assertNotIn(b'<script>', source.read())
+            self.assertEqual(
+                AutoMediaCloudinaryStorage()._get_resource_type(fichier.fichier.name),
+                RESOURCE_TYPES['RAW'],
+            )
+
+            url = reverse('core:fichier_download', args=[fichier.pk])
+            self.client.force_login(eleve)
+            for page in ('core:theme_detail', 'core:dossier_detail'):
+                pk = theme.pk if page == 'core:theme_detail' else dossier.pk
+                reponse_page = self.client.get(reverse(page, args=[pk]))
+                self.assertContains(reponse_page, url)
+                self.assertContains(reponse_page, 'Ouvrir le cours HTML')
+            reponse_cours = self.client.get(url)
+            self.assertEqual(reponse_cours.content, contenu)
+            self.assertEqual(reponse_cours['Content-Type'], 'text/html')
+            self.assertIn('sandbox', reponse_cours['Content-Security-Policy'])
+            self.assertNotIn('allow-same-origin', reponse_cours['Content-Security-Policy'])
+            self.assertIn('allow-scripts', reponse_cours['Content-Security-Policy'])
+
+            fichier.visible_eleves = False
+            fichier.save()
+            self.assertRedirects(self.client.get(url), reverse('core:dashboard_eleve'))
+
+            self.client.force_login(self.prof)
+            self.assertEqual(self.client.get(url).content, contenu)
+            nouveau_contenu = b'<h1>Nouvelle version</h1>'
+            self.client.post(reverse('core:fichier_update', args=[fichier.pk]), {
+                'nom': fichier.nom, 'type_contenu': 'fichier', 'ordre': 0,
+                'fichier': SimpleUploadedFile('nouveau.htm', nouveau_contenu),
+            })
+            self.assertEqual(self.client.get(url).content, nouveau_contenu)
+
+            stockage = fichier.fichier.storage
+            ancien_nom = stockage.save('fichiers/ancien.HTM', ContentFile(b'<h1>Ancien cours</h1>'))
+            ancien = Fichier.objects.create(dossier=dossier, nom='Ancien', fichier=ancien_nom)
+            ancienne_reponse = self.client.get(reverse('core:fichier_download', args=[ancien.pk]))
+            self.assertEqual(ancienne_reponse.content, b'<h1>Ancien cours</h1>')
+            self.assertIn('sandbox', ancienne_reponse['Content-Security-Policy'])
+
+    def test_cours_html_refuse_aux_autres_classes_et_aux_comptes_sans_profil(self):
+        theme = Theme.objects.create(nom='Thème réservé HTML', createur=self.prof, visible_eleves=True)
+        theme.classes.add(self.classe)
+        dossier = Dossier.objects.create(theme=theme, nom='Cours', visible_eleves=True)
+        dossier.classes.add(self.classe)
+        fichier = Fichier.objects.create(
+            dossier=dossier, nom='Ancien cours', fichier='fichiers/ancien.HTM',
+        )
+        url = reverse('core:fichier_download', args=[fichier.pk])
+        eleve = User.objects.create_user(username='eleve_html_autre_classe')
+        ProfilUtilisateur.objects.create(user=eleve, type_utilisateur='eleve', classe=self.classe_b)
+        self.client.force_login(eleve)
+        self.assertRedirects(self.client.get(url), reverse('core:dashboard_eleve'))
+        self.client.force_login(User.objects.create_user(username='html_sans_profil'))
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)
 
     def test_eleve_hors_classe_ne_peut_pas_telecharger_un_fichier_de_theme(self):
         theme = Theme.objects.create(nom='Thème réservé', createur=self.prof, visible_eleves=True)

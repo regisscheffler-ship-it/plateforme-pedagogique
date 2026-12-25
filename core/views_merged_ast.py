@@ -46,7 +46,8 @@ from django.db import connection
 from django.utils import timezone
 
 
-from django.http import JsonResponse, HttpResponse, FileResponse
+from django.http import JsonResponse, HttpResponse, FileResponse, Http404
+from django.core.exceptions import PermissionDenied
 
 
 from django.urls import reverse
@@ -1220,6 +1221,8 @@ def fichier_download(request, pk):
         raise Http404("Fichier introuvable")
 
     profil = getattr(request.user, 'profil', None)
+    if fichier.est_html() and not est_professeur(request.user) and not (profil and profil.est_eleve()):
+        raise PermissionDenied
     if profil and profil.est_eleve():
         classe_id = profil.classe_id
         dossier = fichier.dossier
@@ -1234,6 +1237,17 @@ def fichier_download(request, pk):
         ):
             messages.error(request, "❌ Vous n'avez pas accès à ce fichier.")
             return redirect('core:dashboard_eleve')
+
+    if fichier.est_html():
+        with fichier.fichier.open('rb') as source:
+            contenu = source.read()
+        if fichier.fichier.name.lower().endswith('.courshtml'):
+            contenu = base64.b64decode(contenu, validate=True)
+        response = HttpResponse(contenu, content_type='text/html')
+        response['Content-Security-Policy'] = 'sandbox allow-scripts allow-forms allow-popups allow-downloads'
+        response['X-Content-Type-Options'] = 'nosniff'
+        response['Cache-Control'] = 'private, no-store'
+        return response
 
     if getattr(settings, 'USE_CLOUDINARY', False) and fichier.fichier.name.lower().endswith('.pdf'):
         try:

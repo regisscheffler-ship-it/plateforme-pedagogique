@@ -1,5 +1,9 @@
 # core/models.py — VERSION CORRIGÉE (doublon Connaissance supprimé)
 
+import base64
+import os
+
+from django.core.files.base import ContentFile
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -318,6 +322,21 @@ class Fichier(models.Model):
 
     def __str__(self):
         return self.nom
+
+    def save(self, *args, **kwargs):
+        if self.fichier and not self.fichier._committed:
+            nom, extension = os.path.splitext(self.fichier.name)
+            if extension.lower() in ('.html', '.htm'):
+                contenu = base64.b64encode(self.fichier.read())
+                self.fichier = ContentFile(contenu, name=nom + '.courshtml')
+        super().save(*args, **kwargs)
+
+    def est_html(self):
+        return bool(
+            self.type_contenu == 'fichier'
+            and self.fichier
+            and self.fichier.name.lower().endswith(('.html', '.htm', '.courshtml'))
+        )
 
     def get_icon(self):
         icons = {'fichier': 'F', 'lien': 'L', 'iframe': 'I'}

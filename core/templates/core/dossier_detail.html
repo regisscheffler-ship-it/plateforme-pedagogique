@@ -779,9 +779,9 @@
             <div class="fichier-actions">
                 {% if fichier.type_contenu == 'fichier' or not fichier.type_contenu %}
                     {% if fichier.fichier %}
-                    <a href="{{ fichier.fichier.url }}" class="btn-action btn-view" target="_blank">
+                    <a href="{% if fichier.est_html %}{% url 'core:fichier_download' fichier.id %}{% else %}{{ fichier.fichier.url }}{% endif %}" class="btn-action btn-view" target="_blank" rel="noopener">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                        Télécharger
+                        {% if fichier.est_html %}Ouvrir le cours HTML{% else %}Télécharger{% endif %}
                     </a>
                     {% endif %}
                 {% elif fichier.type_contenu == 'lien' %}
