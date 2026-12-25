@@ -80,7 +80,7 @@ from django.db.models.functions import ExtractYear, TruncDate
 from operator import attrgetter
 
 
-from .forms import PFMPForm
+from .forms import PFMPForm, PortfolioLienForm
 
 
 import json
@@ -3250,7 +3250,7 @@ def atelier_fichier_delete(request, pk):
 # PORTFOLIO BAC PRO
 # ═══════════════════════════════════════════════════
 
-@login_required
+@user_passes_test(est_professeur)
 def gestion_portfolio(request):
     """Liste des portfolios BAC Pro — vue professeur."""
     classes_bac = Classe.objects.filter(
@@ -3279,16 +3279,10 @@ def gestion_portfolio(request):
         Portfolio.objects.bulk_create(portfolios_a_creer, ignore_conflicts=True)
 
     # Récupérer les données enrichies
-    from django.db.models import Count, Q as Qf
     portfolios = (
         Portfolio.objects
         .filter(actif=True, eleve__in=eleves_qs)
         .select_related('eleve__user', 'eleve__classe')
-        .annotate(
-            total_fiches=Count('fiches'),
-            fiches_validees=Count('fiches', filter=Qf(fiches__validee_par_prof=True)),
-            fiches_en_attente=Count('fiches', filter=Qf(fiches__validee_par_prof=False)),
-        )
         .order_by('eleve__classe__nom', 'eleve__user__last_name')
     )
 
@@ -3303,26 +3297,26 @@ def gestion_portfolio(request):
 # PORTFOLIO — détail + CRUD fiches (côté professeur)
 # ─────────────────────────────────────────────────────────────
 
+@user_passes_test(est_professeur)
 def portfolio_detail(request, portfolio_id):
-    """Vue détail du portfolio d'un élève — côté professeur."""
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
-    fiches = (
-        portfolio.fiches
-        .prefetch_related('competences', 'photos')
-        .order_by('-date_creation')
+    """Gestion du lien externe du portfolio d'un élève."""
+    portfolio = get_object_or_404(
+        Portfolio.objects.select_related('eleve__user', 'eleve__classe'),
+        id=portfolio_id, eleve__type_utilisateur='eleve',
+        eleve__classe__niveau__nom='BAC_PRO',
     )
-    referentiels = Referentiel.objects.prefetch_related(
-        'blocs__competences__competences_pro'
-    ).order_by('nom')
-    pfmps = PFMP.objects.filter(actif=True).order_by('-date_debut')
+    form = PortfolioLienForm(request.POST if request.method == 'POST' else None, instance=portfolio)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Lien du portfolio enregistré.')
+        return redirect('core:portfolio_detail', portfolio_id=portfolio.id)
     return render(request, 'core/portfolio_detail.html', {
         'portfolio': portfolio,
-        'fiches': fiches,
-        'referentiels': referentiels,
-        'pfmps': pfmps,
+        'form': form,
     })
 
 
+@user_passes_test(est_professeur)
 def fiche_portfolio_create(request, portfolio_id):
     """Le professeur crée une nouvelle fiche dans un portfolio élève."""
     portfolio = get_object_or_404(Portfolio, id=portfolio_id)
@@ -3385,6 +3379,7 @@ def fiche_portfolio_create(request, portfolio_id):
     })
 
 
+@user_passes_test(est_professeur)
 def fiche_portfolio_update(request, fiche_id):
     """Le professeur modifie une fiche (champs prof + commentaire + validation)."""
     fiche = get_object_or_404(FichePortfolio, id=fiche_id)
@@ -3455,6 +3450,7 @@ def fiche_portfolio_update(request, fiche_id):
     })
 
 
+@user_passes_test(est_professeur)
 def fiche_portfolio_delete(request, fiche_id):
     """Suppression d'une fiche (confirmation POST)."""
     fiche = get_object_or_404(FichePortfolio, id=fiche_id)
@@ -3465,6 +3461,7 @@ def fiche_portfolio_delete(request, fiche_id):
     return redirect('core:portfolio_detail', portfolio_id=portfolio_id)
 
 
+@user_passes_test(est_professeur)
 def fiche_portfolio_valider(request, fiche_id):
     """Toggle validation d'une fiche + sauvegarde commentaire (AJAX-friendly)."""
     fiche = get_object_or_404(FichePortfolio, id=fiche_id)
@@ -3485,59 +3482,12 @@ def fiche_portfolio_valider(request, fiche_id):
 
 @login_required
 def fiche_portfolio_eleve_create(request):
-    """L'élève crée une nouvelle fiche dans son portfolio."""
-    try:
-        profil = request.user.profil
-    except ProfilUtilisateur.DoesNotExist:
-        return redirect('core:home')
-
-    if not profil.est_eleve():
-        return redirect('core:dashboard_professeur')
-
-    portfolio, _ = Portfolio.objects.get_or_create(eleve=profil)
-
-    if request.method == 'POST':
-        titre = request.POST.get('titre', '').strip()
-        if not titre:
-            messages.error(request, 'Le titre est obligatoire.')
-            return render(request, 'core/fiche_portfolio_eleve_create.html', {'portfolio': portfolio})
-
-        fiche = FichePortfolio(
-            portfolio=portfolio,
-            titre=titre,
-            type_evaluation=request.POST.get('type_evaluation', 'formative'),
-            description_situation=request.POST.get('description_situation', '').strip(),
-            observation_environnement=request.POST.get('observation_environnement', '').strip(),
-            problematique=request.POST.get('problematique', '').strip(),
-            consigne_entreprise=request.POST.get('consigne_entreprise', '').strip(),
-            risques_epi=request.POST.get('risques_epi', '').strip(),
-            createur=request.user,
-        )
-        fiche.save()
-
-        photos_count = 0
-        for photo_file in request.FILES.getlist('photos'):
-            if photos_count >= 8:
-                break
-            PhotoPortfolio.objects.create(
-                fiche=fiche,
-                image=photo_file,
-                legende='',
-                ordre=photos_count,
-            )
-            photos_count += 1
-
-        messages.success(request, '✅ Fiche créée avec succès.')
-        return redirect('core:fiche_portfolio_eleve_update', fiche_id=fiche.id)
-
-    return render(request, 'core/fiche_portfolio_eleve_create.html', {
-        'portfolio': portfolio,
-    })
+    return redirect('core:mon_portfolio')
 
 
 @login_required
 def mon_portfolio(request):
-    """L'élève consulte son portfolio (liste de ses fiches)."""
+    """L'élève consulte le lien de son portfolio."""
     try:
         profil = request.user.profil
     except ProfilUtilisateur.DoesNotExist:
@@ -3545,90 +3495,24 @@ def mon_portfolio(request):
 
     if not profil.est_eleve():
         return redirect('core:dashboard_professeur')
+    if not profil.classe_id or profil.classe.niveau.nom != 'BAC_PRO':
+        raise PermissionDenied
 
-    # Auto-créer le portfolio si absent
     portfolio, _ = Portfolio.objects.get_or_create(eleve=profil)
-
-    fiches = (
-        portfolio.fiches
-        .prefetch_related('competences', 'photos')
-        .order_by('date_creation')
-    )
     return render(request, 'core/mon_portfolio.html', {
         'portfolio': portfolio,
-        'fiches': fiches,
     })
 
 
 @login_required
 def fiche_portfolio_eleve_update(request, fiche_id):
-    """L'élève remplit ses champs de la fiche (description, observation, problématique, photos)."""
-    try:
-        profil = request.user.profil
-    except ProfilUtilisateur.DoesNotExist:
-        return redirect('core:home')
-
-    fiche = get_object_or_404(FichePortfolio, id=fiche_id)
-
-    # Sécurité : seul l'élève propriétaire peut modifier
-    if fiche.portfolio.eleve != profil:
-        messages.error(request, "⛔ Vous n'avez pas accès à cette fiche.")
-        return redirect('core:mon_portfolio')
-
-    if request.method == 'POST':
-        fiche.description_situation = request.POST.get('description_situation', '').strip()
-        fiche.observation_environnement = request.POST.get('observation_environnement', '').strip()
-        fiche.problematique = request.POST.get('problematique', '').strip()
-        fiche.consigne_entreprise = request.POST.get('consigne_entreprise', '').strip()
-        fiche.risques_epi = request.POST.get('risques_epi', '').strip()
-        fiche.save()
-
-        # Gestion des photos (max 8 au total)
-        photos_existantes = fiche.photos.count()
-        nouvelles_photos = request.FILES.getlist('photos')
-        for photo_file in nouvelles_photos:
-            if photos_existantes >= 8:
-                break
-            legende = request.POST.get(f'legende_{photo_file.name}', '').strip()
-            PhotoPortfolio.objects.create(
-                fiche=fiche,
-                image=photo_file,
-                legende=legende,
-                ordre=photos_existantes,
-            )
-            photos_existantes += 1
-
-        # Suppression de photos
-        for photo_id in request.POST.getlist('supprimer_photo'):
-            try:
-                photo = PhotoPortfolio.objects.get(id=photo_id, fiche=fiche)
-                photo.delete()
-            except PhotoPortfolio.DoesNotExist:
-                pass
-
-        messages.success(request, '✅ Fiche mise à jour.')
-        return redirect('core:mon_portfolio')
-
-    return render(request, 'core/fiche_portfolio_eleve.html', {
-        'fiche': fiche,
-        'portfolio': fiche.portfolio,
-    })
+    return redirect('core:mon_portfolio')
 
 
-@login_required
+@user_passes_test(est_professeur)
 def fiche_portfolio_pdf_export(request, portfolio_id):
     """Page HTML imprimable du portfolio (prof uniquement). Impression via window.print()."""
     portfolio = get_object_or_404(Portfolio, id=portfolio_id)
-
-    # Contrôle d'accès : profs seulement (même accès que portfolio_detail)
-    try:
-        profil = request.user.profil
-    except ProfilUtilisateur.DoesNotExist:
-        return redirect('core:home')
-
-    if profil.est_eleve():
-        messages.error(request, "⛔ Accès réservé aux professeurs.")
-        return redirect('core:mon_portfolio')
 
     fiches = portfolio.fiches.prefetch_related('competences', 'photos').order_by('date_creation')
 
@@ -6345,9 +6229,6 @@ def dashboard_eleve(request):
         if classe.niveau and classe.niveau.nom == 'BAC_PRO':
             portfolio, _ = Portfolio.objects.get_or_create(eleve=profil)
             context['mon_portfolio'] = portfolio
-            context['fiches_portfolio'] = portfolio.fiches.prefetch_related(
-                'competences', 'photos'
-            ).order_by('date_creation')
         return render(request, 'core/dashboard_eleve.html', context)
     except ProfilUtilisateur.DoesNotExist:
         messages.error(request, "⛔ Profil non configuré.")

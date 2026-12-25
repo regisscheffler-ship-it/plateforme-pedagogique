@@ -127,7 +127,8 @@
         </div>
         <div>
             <h1>Portfolio BAC Pro</h1>
-            <p>Fiches d'activités professionnelles — de la Seconde à la Terminale</p>
+            <p>Attribuez un lien externe individuel à chaque élève.</p>
+            <p>Configurez aussi les droits d'accès sur le site hébergeant le portfolio.</p>
         </div>
     </div>
 
@@ -150,10 +151,8 @@
     {% if portfolios %}
     <div class="portfolio-grid">
         {% for p in portfolios %}
-        <div class="portfolio-card"
-             onclick="window.location='{% url 'core:portfolio_detail' p.id %}'"
-             style="cursor:pointer;"
-             title="Voir le portfolio de {{ p.eleve.user.last_name }} {{ p.eleve.user.first_name }}">
+        <a class="portfolio-card" href="{% url 'core:portfolio_detail' p.id %}"
+             title="Gérer le lien de {{ p.eleve.user.last_name }} {{ p.eleve.user.first_name }}">
             <div class="portfolio-card-header">
                 <div class="avatar">
                     {{ p.eleve.user.first_name|first }}{{ p.eleve.user.last_name|first }}
@@ -162,27 +161,14 @@
                     <div class="portfolio-name">{{ p.eleve.user.last_name }} {{ p.eleve.user.first_name }}</div>
                     <div class="portfolio-classe">{{ p.eleve.classe.nom }}</div>
                 </div>
-                {% if p.fiches_validees == p.total_fiches and p.total_fiches > 0 %}
-                    <span class="badge-validated" style="margin-left:auto;">Complet</span>
-                {% elif p.total_fiches > 0 %}
-                    <span class="badge-pending" style="margin-left:auto;">En cours</span>
+                {% if p.lien_externe %}
+                    <span class="badge-validated" style="margin-left:auto;">Lien attribué</span>
+                {% else %}
+                    <span class="badge-pending" style="margin-left:auto;">Lien à ajouter</span>
                 {% endif %}
             </div>
-            <div class="portfolio-stats">
-                <div class="portfolio-stat">
-                    <span class="portfolio-stat-value">{{ p.total_fiches }}</span>
-                    <span class="portfolio-stat-label">Fiche{{ p.total_fiches|pluralize }}</span>
-                </div>
-                <div class="portfolio-stat">
-                    <span class="portfolio-stat-value" style="color:#10b981;">{{ p.fiches_validees }}</span>
-                    <span class="portfolio-stat-label">Validée{{ p.fiches_validees|pluralize }}</span>
-                </div>
-                <div class="portfolio-stat">
-                    <span class="portfolio-stat-value" style="color:#f59e0b;">{{ p.fiches_en_attente }}</span>
-                    <span class="portfolio-stat-label">En attente</span>
-                </div>
-            </div>
-        </div>
+            <span>Gérer le lien →</span>
+        </a>
         {% endfor %}
     </div>
     {% else %}

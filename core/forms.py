@@ -1,5 +1,23 @@
 from django import forms
-from .models import ProfilUtilisateur, Theme, PFMP  # <-- J'ai ajouté PFMP ici
+from django.core.validators import URLValidator
+from .models import ProfilUtilisateur, Theme, PFMP, Portfolio  # <-- J'ai ajouté PFMP ici
+
+
+class PortfolioLienForm(forms.ModelForm):
+    lien_externe = forms.URLField(
+        label='Lien du portfolio',
+        required=False,
+        max_length=2048,
+        validators=[URLValidator(schemes=['http', 'https'])],
+        widget=forms.URLInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'https://...',
+        }),
+    )
+
+    class Meta:
+        model = Portfolio
+        fields = ['lien_externe']
 
 class FormulaireSortie(forms.ModelForm):
     """

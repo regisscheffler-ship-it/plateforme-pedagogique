@@ -1678,6 +1678,7 @@ class Portfolio(models.Model):
         'ProfilUtilisateur', on_delete=models.CASCADE,
         related_name='portfolio', verbose_name='Élève'
     )
+    lien_externe = models.URLField(max_length=2048, blank=True, verbose_name='Lien du portfolio')
     actif = models.BooleanField(default=True)
     date_creation = models.DateTimeField(auto_now_add=True)
     date_modification = models.DateTimeField(auto_now=True)

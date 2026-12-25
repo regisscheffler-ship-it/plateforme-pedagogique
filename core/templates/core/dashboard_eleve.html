@@ -430,36 +430,16 @@
             </h2>
             <div class="portfolio-eleve-actions">
                 <a href="{% url 'core:mon_portfolio' %}" class="btn-portfolio secondary">
-                    Voir tout
+                    Mon portfolio
                 </a>
             </div>
         </div>
 
-        {% if fiches_portfolio %}
-        <div class="fiche-mini-grid">
-            {% for fiche in fiches_portfolio %}
-            {% if fiche.validee_par_prof %}
-                <a href="{% url 'core:fiche_portfolio_eleve_update' fiche.id %}" class="fiche-mini-card validee">
-                    <span class="fiche-mini-badge ok">Validée ✓</span>
-            {% elif fiche.description_situation or fiche.observation_environnement or fiche.problematique %}
-                <a href="{% url 'core:fiche_portfolio_eleve_update' fiche.id %}" class="fiche-mini-card en-attente">
-                    <span class="fiche-mini-badge wait">En attente</span>
-            {% else %}
-                <a href="{% url 'core:fiche_portfolio_eleve_update' fiche.id %}" class="fiche-mini-card a-remplir">
-                    <span class="fiche-mini-badge fill">À remplir</span>
-            {% endif %}
-                    <div class="fiche-mini-titre">{{ fiche.titre }}</div>
-                    <div class="fiche-mini-type">{{ fiche.get_type_evaluation_display }}</div>
-                    {% if fiche.commentaire_prof %}
-                    <div class="fiche-mini-commentaire">💬 {{ fiche.commentaire_prof|truncatewords:10 }}</div>
-                    {% endif %}
-                    <span class="fiche-mini-arrow">›</span>
-                </a>
-            {% endfor %}
-        </div>
+        {% if mon_portfolio.lien_externe %}
+        <a href="{{ mon_portfolio.lien_externe }}" class="btn-portfolio primary" target="_blank" rel="noopener noreferrer">Ouvrir mon portfolio</a>
         {% else %}
         <p style="color:#94a3b8; font-style:italic; margin:0;">
-            Aucune fiche de portfolio n'a encore été créée par votre enseignant.
+            Votre enseignant n'a pas encore ajouté de lien pour votre portfolio.
         </p>
         {% endif %}
     </div>

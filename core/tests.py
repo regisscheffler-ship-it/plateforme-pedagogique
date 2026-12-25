@@ -7,12 +7,108 @@ from django.urls import reverse
 from django.contrib.auth.models import User
 from datetime import date, datetime, timedelta
 from django.utils import timezone
-from core.models import ProfilUtilisateur, Classe, Niveau, Referentiel, FicheContrat, FicheEvaluation, Archive, MessageEleve, DiplomeEleve, PFMP, SuiviPFMP, ConnexionEleve, QCM, QuestionQCM, SessionQCM, Theme, Dossier, Fichier, FicheRevision
+from core.models import ProfilUtilisateur, Classe, Niveau, Referentiel, FicheContrat, FicheEvaluation, Archive, MessageEleve, DiplomeEleve, PFMP, SuiviPFMP, ConnexionEleve, QCM, QuestionQCM, SessionQCM, Theme, Dossier, Fichier, FicheRevision, Portfolio, FichePortfolio
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from core.storage import AutoMediaCloudinaryStorage, RESOURCE_TYPES
+
+
+class TestLiensPortfolio(TestCase):
+    def setUp(self):
+        niveau = Niveau.objects.create(nom='BAC_PRO')
+        classe = Classe.objects.create(nom='2B', niveau=niveau)
+        self.prof = User.objects.create_user(username='prof_portfolio')
+        ProfilUtilisateur.objects.create(user=self.prof, type_utilisateur='professeur', compte_approuve=True)
+        self.eleve_a = User.objects.create_user(username='eleve_portfolio_a')
+        self.eleve_b = User.objects.create_user(username='eleve_portfolio_b')
+        profil_a = ProfilUtilisateur.objects.create(
+            user=self.eleve_a, type_utilisateur='eleve', classe=classe, compte_approuve=True,
+        )
+        profil_b = ProfilUtilisateur.objects.create(
+            user=self.eleve_b, type_utilisateur='eleve', classe=classe, compte_approuve=True,
+        )
+        self.portfolio_a = Portfolio.objects.create(eleve=profil_a, lien_externe='https://portfolio.example/a')
+        self.portfolio_b = Portfolio.objects.create(eleve=profil_b, lien_externe='https://portfolio.example/b')
+        self.fiche_b = FichePortfolio.objects.create(
+            portfolio=self.portfolio_b, titre='Ancienne fiche privée', createur=self.prof,
+        )
+
+    def test_professeur_attribue_modifie_et_retire_le_lien(self):
+        self.client.force_login(self.prof)
+        liste = self.client.get(reverse('core:gestion_portfolio'))
+        self.assertContains(liste, reverse('core:portfolio_detail', args=[self.portfolio_a.pk]))
+        url = reverse('core:portfolio_detail', args=[self.portfolio_a.pk])
+
+        response = self.client.post(url, {'lien_externe': 'https://portfolio.example/nouveau'})
+        self.assertRedirects(response, url)
+        self.portfolio_a.refresh_from_db()
+        self.assertEqual(self.portfolio_a.lien_externe, 'https://portfolio.example/nouveau')
+        self.portfolio_b.refresh_from_db()
+        self.assertEqual(self.portfolio_b.lien_externe, 'https://portfolio.example/b')
+
+        for lien_invalide in ('javascript:alert(1)', 'ftp://example.com/portfolio'):
+            response = self.client.post(url, {'lien_externe': lien_invalide})
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.context['form'].errors)
+            self.portfolio_a.refresh_from_db()
+            self.assertEqual(self.portfolio_a.lien_externe, 'https://portfolio.example/nouveau')
+
+        self.client.post(url, {'lien_externe': ''})
+        self.portfolio_a.refresh_from_db()
+        self.assertEqual(self.portfolio_a.lien_externe, '')
+        self.assertTrue(FichePortfolio.objects.filter(pk=self.fiche_b.pk).exists())
+
+    def test_eleve_ne_voit_que_son_lien_sur_ses_pages(self):
+        self.client.force_login(self.eleve_a)
+        for page in ('core:mon_portfolio', 'core:dashboard_eleve'):
+            response = self.client.get(reverse(page))
+            self.assertContains(response, 'https://portfolio.example/a')
+            self.assertNotContains(response, 'https://portfolio.example/b')
+            self.assertNotContains(response, 'Ancienne fiche privée')
+
+        self.portfolio_a.lien_externe = ''
+        self.portfolio_a.save()
+        response = self.client.get(reverse('core:mon_portfolio'))
+        self.assertContains(response, "n'a pas encore ajouté de lien")
+        self.assertNotContains(response, 'https://portfolio.example/b')
+
+    def test_eleve_ne_peut_pas_consulter_ou_modifier_un_autre_portfolio(self):
+        self.client.force_login(self.eleve_a)
+        urls = [
+            reverse('core:gestion_portfolio'),
+            reverse('core:portfolio_detail', args=[self.portfolio_b.pk]),
+            reverse('core:fiche_portfolio_create', args=[self.portfolio_b.pk]),
+            reverse('core:fiche_portfolio_update', args=[self.fiche_b.pk]),
+            reverse('core:fiche_portfolio_delete', args=[self.fiche_b.pk]),
+            reverse('core:fiche_portfolio_valider', args=[self.fiche_b.pk]),
+            reverse('core:fiche_portfolio_pdf_export', args=[self.portfolio_b.pk]),
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertNotEqual(self.client.get(url).status_code, 200)
+                self.assertNotEqual(self.client.post(url, {'lien_externe': 'https://attaque.example/'}).status_code, 200)
+        ancien_url = reverse('core:fiche_portfolio_eleve_update', args=[self.fiche_b.pk])
+        self.assertRedirects(self.client.get(ancien_url), reverse('core:mon_portfolio'))
+        self.assertRedirects(self.client.post(ancien_url, {'description_situation': 'Modifié'}), reverse('core:mon_portfolio'))
+        self.portfolio_b.refresh_from_db()
+        self.fiche_b.refresh_from_db()
+        self.assertEqual(self.portfolio_b.lien_externe, 'https://portfolio.example/b')
+        self.assertEqual(self.fiche_b.description_situation, '')
+        self.assertFalse(self.fiche_b.validee_par_prof)
+
+    def test_portfolio_reserve_aux_eleves_bac_pro(self):
+        niveau = Niveau.objects.create(nom='CAP')
+        classe = Classe.objects.create(nom='CAP', niveau=niveau)
+        self.eleve_a.profil.classe = classe
+        self.eleve_a.profil.save()
+        self.client.force_login(self.eleve_a)
+        self.assertEqual(self.client.get(reverse('core:mon_portfolio')).status_code, 403)
+        self.client.force_login(self.prof)
+        self.assertEqual(
+            self.client.get(reverse('core:portfolio_detail', args=[self.portfolio_a.pk])).status_code, 404,
+        )
 
 
 class TestStudentAccountUpdates(TestCase):
