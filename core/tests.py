@@ -35,6 +35,15 @@ class TestLiensPortfolio(TestCase):
             portfolio=self.portfolio_b, titre='Ancienne fiche privée', createur=self.prof,
         )
 
+    def test_acces_professeur_au_portfolio_depuis_les_pfmp(self):
+        self.client.force_login(self.prof)
+        url_portfolio = reverse('core:gestion_portfolio')
+        url_pfmp = reverse('core:gestion_pfmp')
+
+        self.assertNotContains(self.client.get(reverse('core:dashboard_professeur')), url_portfolio)
+        self.assertContains(self.client.get(url_pfmp), url_portfolio)
+        self.assertContains(self.client.get(url_portfolio), f'href="{url_pfmp}"')
+
     def test_professeur_attribue_modifie_et_retire_le_lien(self):
         self.client.force_login(self.prof)
         liste = self.client.get(reverse('core:gestion_portfolio'))
@@ -59,6 +68,69 @@ class TestLiensPortfolio(TestCase):
         self.portfolio_a.refresh_from_db()
         self.assertEqual(self.portfolio_a.lien_externe, '')
         self.assertTrue(FichePortfolio.objects.filter(pk=self.fiche_b.pk).exists())
+
+    def test_date_du_lien_est_conservee_et_peut_etre_renseignee(self):
+        self.client.force_login(self.prof)
+        url = reverse('core:portfolio_detail', args=[self.portfolio_a.pk])
+        self.assertIsNone(self.portfolio_a.date_creation_lien)
+        self.client.post(url, {
+            'lien_externe': self.portfolio_a.lien_externe, 'date_creation_lien': '2024-01-15',
+        })
+        self.portfolio_a.refresh_from_db()
+        self.assertEqual(self.portfolio_a.date_creation_lien, date(2024, 1, 15))
+        page = self.client.get(url)
+        self.assertContains(page, 'value="2024-01-15"')
+
+        self.client.post(url, {'lien_externe': 'https://portfolio.example/modifie'})
+        self.portfolio_a.refresh_from_db()
+        self.assertEqual(self.portfolio_a.date_creation_lien, date(2024, 1, 15))
+
+        futur = (timezone.localdate() + timedelta(days=1)).isoformat()
+        response = self.client.post(url, {'lien_externe': self.portfolio_a.lien_externe, 'date_creation_lien': futur})
+        self.assertContains(response, 'ne peut pas être dans le futur')
+        self.portfolio_a.refresh_from_db()
+        self.assertEqual(self.portfolio_a.date_creation_lien, date(2024, 1, 15))
+
+        self.client.post(url, {'lien_externe': '', 'date_creation_lien': '2024-01-15'})
+        self.portfolio_a.refresh_from_db()
+        self.assertIsNone(self.portfolio_a.date_creation_lien)
+        self.client.post(url, {'lien_externe': 'https://portfolio.example/ajoute', 'date_creation_lien': ''})
+        self.portfolio_a.refresh_from_db()
+        self.assertEqual(self.portfolio_a.date_creation_lien, timezone.localdate())
+
+    def test_alertes_aux_trois_echeances_et_entre_elles(self):
+        aujourd_hui = date(2026, 12, 25)
+        self.portfolio_a.date_creation_lien = aujourd_hui
+        cas = (
+            (334, None), (335, (365, 30)), (364, (365, 1)),
+            (365, (365, 0)), (366, (365, -1)), (699, (365, -334)),
+            (700, (730, 30)), (730, (730, 0)), (731, (730, -1)),
+            (1064, (730, -334)), (1065, (1095, 30)), (1095, (1095, 0)),
+            (1096, (1095, -1)),
+        )
+        for age, attendu in cas:
+            with self.subTest(age=age), patch('core.models.timezone.localdate', return_value=aujourd_hui + timedelta(days=age)):
+                alerte = self.portfolio_a.alerte_lien
+                if attendu is None:
+                    self.assertIsNone(alerte)
+                else:
+                    self.assertEqual((alerte['seuil'], alerte['jours_restants']), attendu)
+        self.portfolio_a.date_creation_lien = None
+        self.assertIsNone(self.portfolio_a.alerte_lien)
+
+    def test_alerte_visible_uniquement_dans_la_gestion_professeur(self):
+        self.portfolio_a.date_creation_lien = timezone.localdate() - timedelta(days=335)
+        self.portfolio_a.save()
+        self.client.force_login(self.prof)
+        for page, args in (
+            ('core:gestion_portfolio', []),
+            ('core:portfolio_detail', [self.portfolio_a.pk]),
+        ):
+            response = self.client.get(reverse(page, args=args))
+            self.assertContains(response, 'Échéance des 365 jours dans 30 jours.')
+        self.client.force_login(self.eleve_a)
+        for page in ('core:dashboard_eleve', 'core:mon_portfolio'):
+            self.assertNotContains(self.client.get(reverse(page)), 'Échéance des 365 jours')
 
     def test_eleve_ne_voit_que_son_lien_sur_ses_pages(self):
         self.client.force_login(self.eleve_a)

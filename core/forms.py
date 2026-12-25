@@ -1,5 +1,6 @@
 from django import forms
 from django.core.validators import URLValidator
+from django.utils import timezone
 from .models import ProfilUtilisateur, Theme, PFMP, Portfolio  # <-- J'ai ajouté PFMP ici
 
 
@@ -17,7 +18,33 @@ class PortfolioLienForm(forms.ModelForm):
 
     class Meta:
         model = Portfolio
-        fields = ['lien_externe']
+        fields = ['lien_externe', 'date_creation_lien']
+        widgets = {
+            'date_creation_lien': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date', 'class': 'form-control'}),
+        }
+
+    def clean_date_creation_lien(self):
+        if 'date_creation_lien' not in self.data:
+            return self.initial.get('date_creation_lien')
+        date_creation = self.cleaned_data.get('date_creation_lien')
+        if date_creation and date_creation > timezone.localdate():
+            raise forms.ValidationError("La date de création ne peut pas être dans le futur.")
+        return date_creation
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if 'lien_externe' not in cleaned_data or 'date_creation_lien' not in cleaned_data:
+            return cleaned_data
+        lien = cleaned_data['lien_externe']
+        date_creation = cleaned_data['date_creation_lien']
+        if not lien:
+            if date_creation and not self.initial.get('lien_externe'):
+                self.add_error('date_creation_lien', "Ajoutez d'abord un lien.")
+            else:
+                cleaned_data['date_creation_lien'] = None
+        elif not date_creation and not self.initial.get('lien_externe'):
+            cleaned_data['date_creation_lien'] = timezone.localdate()
+        return cleaned_data
 
 class FormulaireSortie(forms.ModelForm):
     """

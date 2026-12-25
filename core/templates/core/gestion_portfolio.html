@@ -100,6 +100,7 @@
         font-size: 0.72rem; padding: 2px 8px; border-radius: 20px;
         font-weight: 600;
     }
+    .portfolio-alert { color: #92400e; background: #fef3c7; border-radius: 8px; padding: 0.6rem; margin: 0.6rem 0; font-size: 0.85rem; }
 
     .empty-state {
         text-align: center; padding: 4rem 2rem; color: #94a3b8;
@@ -113,7 +114,7 @@
 
 <div class="page-container">
 
-    <a href="{% url 'core:dashboard_professeur' %}" class="btn-retour">
+    <a href="{% url 'core:gestion_pfmp' %}" class="btn-retour">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>
         Retour
     </a>
@@ -167,6 +168,26 @@
                     <span class="badge-pending" style="margin-left:auto;">Lien à ajouter</span>
                 {% endif %}
             </div>
+            {% if p.lien_externe %}
+                {% if p.date_creation_lien %}
+                <div>Date du lien : {{ p.date_creation_lien|date:"d/m/Y" }}</div>
+                {% else %}
+                <div>Date du lien à renseigner</div>
+                {% endif %}
+                {% with alerte=p.alerte_lien %}
+                {% if alerte %}
+                <div class="portfolio-alert" role="status">
+                    {% if alerte.jours_restants > 0 %}
+                    Échéance des {{ alerte.seuil }} jours dans {{ alerte.jours_restants }} jour{{ alerte.jours_restants|pluralize }}.
+                    {% elif alerte.jours_restants == 0 %}
+                    Échéance des {{ alerte.seuil }} jours aujourd'hui.
+                    {% else %}
+                    Échéance des {{ alerte.seuil }} jours dépassée.
+                    {% endif %}
+                </div>
+                {% endif %}
+                {% endwith %}
+            {% endif %}
             <span>Gérer le lien →</span>
         </a>
         {% endfor %}

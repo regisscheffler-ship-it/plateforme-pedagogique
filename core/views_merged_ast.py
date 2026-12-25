@@ -6087,7 +6087,6 @@ def dashboard_professeur(request):
         'nb_travaux_publies':    TravailARendre.objects.filter(actif=True).count(),
         'nb_notifications':      Notification.objects.filter(destinataire=request.user, lue=False).count(),
         'nb_pfmp':               PFMP.objects.filter(actif=True).count(),
-        'nb_portfolios':         Portfolio.objects.filter(actif=True, eleve__classe__niveau__nom='BAC_PRO').count() if Classe.objects.filter(niveau__nom='BAC_PRO').exists() else None,
         'nb_ateliers':           Atelier.objects.filter(actif=True).count(),
         'nb_evaluations':        FicheContrat.objects.filter(createur=request.user, actif=True).count(),
         'nb_archives':           Archive.objects.filter(actif=True).count(),

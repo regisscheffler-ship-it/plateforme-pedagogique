@@ -12,6 +12,7 @@
     .portfolio-card input { width: 100%; padding: 0.75rem; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 1rem; }
     .portfolio-button { display: inline-block; padding: 0.7rem 1.1rem; background: #d97706; color: white; border: 0; border-radius: 8px; font-weight: 700; text-decoration: none; cursor: pointer; margin-top: 1rem; }
     .portfolio-errors { color: #b91c1c; margin-top: 0.5rem; }
+    .portfolio-alert { color: #92400e; background: #fef3c7; border-radius: 8px; padding: 0.75rem; margin: 1rem 0; }
 </style>
 
 <div class="portfolio-page">
@@ -19,12 +20,30 @@
     <div class="portfolio-card">
         <h1>{{ portfolio.eleve.user.last_name }} {{ portfolio.eleve.user.first_name }}</h1>
         <p>{{ portfolio.eleve.classe.nom }} — Portfolio BAC Pro</p>
+        {% with alerte=portfolio.alerte_lien %}
+        {% if alerte %}
+        <div class="portfolio-alert" role="status">
+            {% if alerte.jours_restants > 0 %}
+            Échéance des {{ alerte.seuil }} jours dans {{ alerte.jours_restants }} jour{{ alerte.jours_restants|pluralize }}.
+            {% elif alerte.jours_restants == 0 %}
+            Échéance des {{ alerte.seuil }} jours aujourd'hui.
+            {% else %}
+            Échéance des {{ alerte.seuil }} jours dépassée.
+            {% endif %}
+        </div>
+        {% endif %}
+        {% endwith %}
         <form method="post">
             {% csrf_token %}
             {{ form.lien_externe.label_tag }}
             {{ form.lien_externe }}
             {% if form.lien_externe.errors %}<div class="portfolio-errors">{{ form.lien_externe.errors }}</div>{% endif %}
             <p>Enregistrez une adresse HTTP ou HTTPS. Videz le champ pour retirer le lien.</p>
+            {{ form.date_creation_lien.label_tag }}
+            {{ form.date_creation_lien }}
+            {% if form.date_creation_lien.errors %}<div class="portfolio-errors">{{ form.date_creation_lien.errors }}</div>{% endif %}
+            <p>Pour un nouveau lien, la date du jour est enregistrée si ce champ est vide. Pour un lien existant, renseignez sa date si vous la connaissez.</p>
+            <p>Les alertes apparaissent 30 jours avant les seuils de 365, 730 et 1 095 jours. Retirer le lien efface sa date.</p>
             <p>Configurez les autorisations sur le service externe : la plateforme ne peut pas protéger un lien partagé publiquement.</p>
             <button type="submit" class="portfolio-button">Enregistrer le lien</button>
         </form>

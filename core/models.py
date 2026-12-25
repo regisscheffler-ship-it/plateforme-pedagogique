@@ -1679,6 +1679,7 @@ class Portfolio(models.Model):
         related_name='portfolio', verbose_name='Élève'
     )
     lien_externe = models.URLField(max_length=2048, blank=True, verbose_name='Lien du portfolio')
+    date_creation_lien = models.DateField(null=True, blank=True, verbose_name='Date de création du lien')
     actif = models.BooleanField(default=True)
     date_creation = models.DateTimeField(auto_now_add=True)
     date_modification = models.DateTimeField(auto_now=True)
@@ -1690,6 +1691,16 @@ class Portfolio(models.Model):
 
     def __str__(self):
         return f"Portfolio de {self.eleve}"
+
+    @property
+    def alerte_lien(self):
+        if not self.lien_externe or not self.date_creation_lien:
+            return None
+        age = (timezone.localdate() - self.date_creation_lien).days
+        for seuil in (1095, 730, 365):
+            if age >= seuil - 30:
+                return {'seuil': seuil, 'jours_restants': seuil - age}
+        return None
 
     @property
     def nb_fiches(self):
